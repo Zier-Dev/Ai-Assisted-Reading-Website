@@ -1,23 +1,24 @@
+
 import React, { useState, useEffect } from "react";
 import "../style/Admin.css";
 import Header from "../components/Header";
 
+
 import {
- BookOpenCheck,
- Users,
- CirclePlus,
- RefreshCcw,
- LogOut,
- Eye,
- UserRoundGroup,
- ShieldUser,
- Presentation,
- GraduationCap,
- Shield,
- Monitor
-
-
+  BookOpenCheck,
+  Users,
+  CirclePlus,
+  RefreshCcw,
+  Eye,
+  UserRoundGroup,
+  ShieldUser,
+  Presentation,
+  GraduationCap,
+  Shield,
+  Monitor,
 } from "lucide-react";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 function ModalView({ isOpen, onClose, children }) {
   if (!isOpen) return null;
@@ -68,14 +69,23 @@ const AdminDashboard = ({ onLogout }) => {
     fetchUsers();
   }, []);
 
+  // ================= FETCH USERS =================
   const fetchUsers = async () => {
     try {
       setLoading(true);
       setError("");
 
-      const response = await fetch("http://localhost:5000/api/users");
-
+      const response = await fetch(`${API_URL}/api/users`);
       const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to load users");
+      }
+
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid response received from server");
+      }
+
       setUsers(data);
     } catch (error) {
       console.error("Error fetching users:", error);
@@ -85,34 +95,33 @@ const AdminDashboard = ({ onLogout }) => {
     }
   };
 
+  // ================= SECTIONS =================
   const sections = [
-  ...new Set(
-    users
-      .map((user) => user.section?.trim())
-      .filter((section) => section)
-  ),
-].sort();
+    ...new Set(
+      users
+        .map((user) => user.section?.trim())
+        .filter((section) => section)
+    ),
+  ].sort();
 
-  
+  // ================= VIEW USER =================
   const handleViewUser = (selectedUser) => {
     setSelectedUser(selectedUser);
     setIsOpen(true);
   };
 
+  // ================= DELETE USER =================
   const handleDeleteUser = async (userId) => {
     const confirmDelete = window.confirm(
-      "Are you sure you want to delete this user?",
+      "Are you sure you want to delete this user?"
     );
 
     if (!confirmDelete) return;
 
     try {
-      const response = await fetch(
-        `http://localhost:5000/api/users/${userId}`,
-        {
-          method: "DELETE",
-        },
-      );
+      const response = await fetch(`${API_URL}/api/users/${userId}`, {
+        method: "DELETE",
+      });
 
       const data = await response.json();
 
@@ -132,13 +141,18 @@ const AdminDashboard = ({ onLogout }) => {
     }
   };
 
+  // ================= REGISTER USER =================
   const handleRegister = async (event) => {
     event.preventDefault();
 
     setError("");
 
-    // Check empty fields
-    if (!name.trim() || !fullName.trim() || !password.trim() || !role.trim()) {
+    if (
+      !name.trim() ||
+      !fullName.trim() ||
+      !password.trim() ||
+      !role.trim()
+    ) {
       setError("Please fill in all fields.");
       return;
     }
@@ -146,7 +160,7 @@ const AdminDashboard = ({ onLogout }) => {
     setRegisterLoading(true);
 
     try {
-      const response = await fetch("http://localhost:5000/api/register", {
+      const response = await fetch(`${API_URL}/api/register`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -164,10 +178,13 @@ const AdminDashboard = ({ onLogout }) => {
       if (!response.ok) {
         throw new Error(data.error || "Registration failed");
       }
+
       alert("User registered successfully!");
+
       setName("");
       setFullName("");
       setPassword("");
+      setRole("");
       setError("");
 
       setIsAddOpen(false);
@@ -181,8 +198,10 @@ const AdminDashboard = ({ onLogout }) => {
     }
   };
 
+  // ================= CLOSE ADD USER =================
   const handleCloseAddUser = () => {
     if (registerLoading) return;
+
     setIsAddOpen(false);
     setName("");
     setFullName("");
@@ -191,112 +210,126 @@ const AdminDashboard = ({ onLogout }) => {
     setError("");
   };
 
-const filteredUsers = users.filter((user) => {
-  const searchTerm = search.toLowerCase().trim();
+  // ================= FILTER USERS =================
+  const filteredUsers = users.filter((user) => {
+    const searchTerm = search.toLowerCase().trim();
 
-  const matchesSearch =
-    (user.user || "").toLowerCase().includes(searchTerm) ||
-    (user.full_name || "").toLowerCase().includes(searchTerm);
+    const matchesSearch =
+      (user.user || "").toLowerCase().includes(searchTerm) ||
+      (user.full_name || "").toLowerCase().includes(searchTerm);
 
-  const matchesRole =
-    filterRole === "All" || user.role === filterRole;
+    const matchesRole =
+      filterRole === "All" || user.role === filterRole;
 
-  const matchesSection =
-    filterSection === "All" || user.section === filterSection;
+    const matchesSection =
+      filterSection === "All" || user.section === filterSection;
 
-  return matchesSearch && matchesRole && matchesSection;
-});
-
-
+    return matchesSearch && matchesRole && matchesSection;
+  });
 
   return (
-     <>
-    <Header
-      title="Admin Dashboard"
-      onLogout={onLogout}
-    />
+    <>
+      <Header title="Admin Dashboard" onLogout={onLogout} />
 
-    <div className="admin-dashboard">
-      <div className="dashboard-header">
-        <div className="header-left">
+      <div className="admin-dashboard">
+        <div className="dashboard-header">
+          <div className="header-left">
+            <div className="dashboard-title">
+              <div className="circle-icon">
+                <BookOpenCheck size={28} className="sidebar-logo-icon" />
+              </div>
 
+              <h1>Admin Dashboard</h1>
+            </div>
 
-        <div className="dashboard-title">
-          <div className="circle-icon"> 
-          <BookOpenCheck size={28} className="sidebar-logo-icon"></BookOpenCheck>
+            <p className="greetings">
+              Welcome back, {user?.name || user?.full_name || "Admin"}!
+            </p>
+          </div>
         </div>
 
-          <h1>Admin Dashboard</h1>
+        {/* ================= STATISTICS ================= */}
+        <div className="stats-grid">
+          <div className="stat-card">
+            <h3>
+              <div className="circle-icon1">
+                <UserRoundGroup />
+              </div>
+              Total Users
+            </h3>
+            <p className="stat-number">{users.length}</p>
+          </div>
+
+          <div className="stat-card">
+            <h3>
+              <div className="circle-icon1">
+                <ShieldUser />
+              </div>
+              Admins
+            </h3>
+            <p className="stat-number">
+              {users.filter((user) => user.role === "Admin").length}
+            </p>
+          </div>
+
+          <div className="stat-card">
+            <h3>
+              <div className="circle-icon1">
+                <Presentation />
+              </div>
+              Teachers
+            </h3>
+            <p className="stat-number">
+              {users.filter((user) => user.role === "Teacher").length}
+            </p>
+          </div>
+
+          <div className="stat-card">
+            <h3>
+              <div className="circle-icon1">
+                <GraduationCap />
+              </div>
+              Students
+            </h3>
+            <p className="stat-number">
+              {users.filter((user) => user.role === "Student").length}
+            </p>
+          </div>
         </div>
-        
 
-          <p className="greetings">Welcome back, {user?.name || user?.full_name || "Admin"}!</p>
-        </div>
-        
-      </div>
-      {/* ================= STATISTICS ================= */}
-      <div className="stats-grid">
-        <div className="stat-card">
-          <h3> <div className="circle-icon1"> <UserRoundGroup></UserRoundGroup> </div> Total Users</h3>
-          <p className="stat-number">{users.length}</p>
-        </div>
-        <div className="stat-card">
-          <h3> <div className="circle-icon1"> <ShieldUser></ShieldUser> </div> Admins</h3>
-          <p className="stat-number">
-            {users.filter((user) => user.role === "Admin").length}
-          </p>
-        </div>
+        {/* ================= USERS ================= */}
+        <div className="users-section">
+          <div className="section-header">
+            <div className="dashboard-title">
+              <div className="circle-icon1">
+                <Users size={28} className="user-logo-icon" />
+              </div>
 
-        <div className="stat-card">
-          <h3> <div className="circle-icon1"> <Presentation></Presentation> </div> Teachers</h3>
+              <h2>All Users</h2>
+            </div>
 
-          <p className="stat-number">
-            {users.filter((user) => user.role === "Teacher").length}
-          </p>
-        </div>
+            <p className="para">
+              Manage and view all registered users in the system
+            </p>
 
-        <div className="stat-card">
-          <h3> <div className="circle-icon1"> <GraduationCap></GraduationCap> </div> Students</h3>
+            <div className="button-group">
+              <button
+                className="adduser-btn"
+                onClick={() => {
+                  setError("");
+                  setIsAddOpen(true);
+                }}
+              >
+                <CirclePlus /> Add User
+              </button>
 
-          <p className="stat-number">
-            {users.filter((user) => user.role === "Student").length}
-          </p>
-        </div>
-      </div>
-
-      {/* ================= USERS ================= */}
-      <div className="users-section">
-        <div className="section-header">
-
-           <div className="dashboard-title">
-          <div className="circle-icon1"> 
-          <Users size={28} className="user-logo-icon"></Users>
-        </div>
-
-          <h2>All Users</h2>
-        </div>
-          
-
-
-          <p className="para">Manage and view all registered users in the system</p>
-
-          <div className="button-group">
-            <button 
-              className="adduser-btn"
-              onClick={() => {
-                setError("");
-                setIsAddOpen(true);
-              }}
-            > <CirclePlus> </CirclePlus> Add User
-            </button>
-            <button 
-              onClick={fetchUsers}
-              className="refresh-btn"
-              disabled={loading}
-            >
-              <RefreshCcw></RefreshCcw> {loading ? "Loading..." : "Refresh"} 
-            </button>
-              
+              <button
+                onClick={fetchUsers}
+                className="refresh-btn"
+                disabled={loading}
+              >
+                <RefreshCcw /> {loading ? "Loading..." : "Refresh"}
+              </button>
 
               <select
                 className="role-filter"
@@ -322,192 +355,202 @@ const filteredUsers = users.filter((user) => {
                   </option>
                 ))}
               </select>
-              
+            </div>
 
+            <input
+              className="teacher-search"
+              type="text"
+              placeholder="Search username or full name..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </div>
-             
-          <input 
-                className="teacher-search"
-                type="text"
-                placeholder="Search username or full name..."
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              /> 
 
-              
-        </div>
-        {/* ================= USER TABLE ================= */}
-        {loading ? (
-          <div className="loading">Loading users...</div>
-        ) : error && users.length === 0 ? (
-          <div className="error-message">{error}</div>
-        ) : (
-          <div className="table-container">
-            <table className="users-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Username</th>
-                  <th>Full Name</th>
-                  <th>Role</th>
-                  <th>Section</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                              {filteredUsers.length === 0 ? (
+          {/* ================= USER TABLE ================= */}
+          {loading ? (
+            <div className="loading">Loading users...</div>
+          ) : error && users.length === 0 ? (
+            <div className="error-message">{error}</div>
+          ) : (
+            <div className="table-container">
+              <table className="users-table">
+                <thead>
                   <tr>
-                    <td colSpan="5" className="no-data">
-                      No users match your search or filter.
-                    </td>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>Full Name</th>
+                    <th>Role</th>
+                    <th>Section</th>
+                    <th>Actions</th>
                   </tr>
-                ) : (
-                  filteredUsers.map((user) => (
-                    <tr key={user.user_id}>
-                      <td>{user.user_id}</td>
-                      <td>{user.user}</td>
-                      <td>{user.full_name}</td>
-                      <td>
-                        <span className={`role-badge ${user.role.toLowerCase()}`}>
-                          {user.role === "Admin" && <Shield size={16} />}
-                          {user.role === "Student" && <GraduationCap size={16} />}
-                          {user.role === "Teacher" && <Monitor size={16} />}
+                </thead>
 
-                          {user.role}
-                        </span>
-                      </td>
-                      <td>{user.section}</td>
-                      <td>
-                        <button
-                           className="view-btn"
-                          onClick={() => handleViewUser(user)}
-                        >
-                          <Eye> </Eye> View
-                        </button>
+                <tbody>
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="no-data">
+                        No users match your search or filter.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                  ) : (
+                    filteredUsers.map((user) => (
+                      <tr key={user.user_id}>
+                        <td>{user.user_id}</td>
+                        <td>{user.user}</td>
+                        <td>{user.full_name}</td>
+                        <td>
+                          <span
+                            className={`role-badge ${user.role.toLowerCase()}`}
+                          >
+                            {user.role === "Admin" && <Shield size={16} />}
+                            {user.role === "Student" && (
+                              <GraduationCap size={16} />
+                            )}
+                            {user.role === "Teacher" && <Monitor size={16} />}
+                            {user.role}
+                          </span>
+                        </td>
+                        <td>{user.section}</td>
+                        <td>
+                          <button
+                            className="view-btn"
+                            onClick={() => handleViewUser(user)}
+                          >
+                            <Eye /> View
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
 
-      {/* ================= VIEW USER MODAL ================= */}
+        {/* ================= VIEW USER MODAL ================= */}
+        <ModalView isOpen={isOpen} onClose={() => setIsOpen(false)}>
+          {selectedUser && (
+            <div className="modal-view">
+              <h2>User Details</h2>
 
-      <ModalView isOpen={isOpen} onClose={() => setIsOpen(false)}>
-        {selectedUser && (
-          <div className="modal-view">
-            <h2>User Details</h2>
+              <table className="modal-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>Full Name</th>
+                    <th>Role</th>
+                  </tr>
+                </thead>
 
-            <table className="modal-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Username</th>
-                  <th>Full Name</th>
-                  <th>Role</th>
-                </tr>
-              </thead>
+                <tbody>
+                  <tr>
+                    <td>{selectedUser.user_id || selectedUser.id}</td>
+                    <td>{selectedUser.user || selectedUser.username}</td>
+                    <td>{selectedUser.full_name || selectedUser.name}</td>
+                    <td>{selectedUser.role}</td>
+                  </tr>
+                </tbody>
+              </table>
 
-              <tbody>
-                <tr>
-                  <td>{selectedUser.user_id || selectedUser.id}</td>
-                  <td>{selectedUser.user || selectedUser.username}</td>
-                  <td>{selectedUser.full_name || selectedUser.name}</td>
-                  <td>{selectedUser.role}</td>
-                </tr>
-              </tbody>
-            </table>
+              <button
+                className="delete-btn"
+                onClick={() =>
+                  handleDeleteUser(
+                    selectedUser.user_id || selectedUser.id
+                  )
+                }
+              >
+                Delete User
+              </button>
 
-            <button
-              className="delete-btn"
-              onClick={() =>
-                handleDeleteUser(selectedUser.user_id || selectedUser.id)
-              }
-            >
-              Delete User
-            </button>
+              <button
+                className="close-btn"
+                onClick={() => setIsOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          )}
+        </ModalView>
 
-            <button className="close-btn" onClick={() => setIsOpen(false)}>
-              Close
-            </button>
-          </div>
-        )}
-      </ModalView>
-
-      {/* ================= ADD USER MODAL ================= */}
-
-      <ModalView1 isOpen={isAddOpen} onClose={handleCloseAddUser}>
-        <button className="close-btn-add-user" onClick={handleCloseAddUser}>
+        {/* ================= ADD USER MODAL ================= */}
+        <ModalView1
+          isOpen={isAddOpen}
+          onClose={handleCloseAddUser}
+        >
+          <button
+            className="close-btn-add-user"
+            onClick={handleCloseAddUser}
+          >
             X
           </button>
-        <div className="register-box">
-          
 
-          <h2>Add User</h2>
+          <div className="register-box">
+            <h2>Add User</h2>
 
-          {error && <div className="error-message">{error}</div>}
+            {error && <div className="error-message">{error}</div>}
 
-          <form onSubmit={handleRegister}>
-            <label>
-              Username:
-              <input
-                type="text"
-                placeholder="Username"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
+            <form onSubmit={handleRegister}>
+              <label>
+                Username:
+                <input
+                  type="text"
+                  placeholder="Username"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  disabled={registerLoading}
+                />
+              </label>
+
+              <label>
+                Full Name:
+                <input
+                  type="text"
+                  placeholder="Full Name"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  disabled={registerLoading}
+                />
+              </label>
+
+              <label>
+                Password:
+                <input
+                  type="password"
+                  placeholder="Password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  disabled={registerLoading}
+                />
+              </label>
+
+              <label className="word">Roles</label>
+
+              <select
+                className="role"
+                value={role}
+                onChange={(event) => setRole(event.target.value)}
                 disabled={registerLoading}
-              />
-            </label>
+              >
+                <option value="">Select Role</option>
+                <option value="Teacher">Teacher</option>
+                <option value="Student">Student</option>
+              </select>
 
-            <label>
-              Full Name:
-              <input
-                type="text"
-                placeholder="Full Name"
-                value={fullName}
-                onChange={(event) => setFullName(event.target.value)}
+              <button
+                className="submit_btn"
+                type="submit"
                 disabled={registerLoading}
-              />
-            </label>
-
-            <label>
-              Password:
-              <input
-                type="password"
-                placeholder="Password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                disabled={registerLoading}
-              />
-            </label>
-
-            <label className="word">Roles</label>
-          <select 
-            className="role" 
-            value={role} 
-            onChange={(event) => setRole(event.target.value)}
-            disabled={loading}
-          >
-            <option value="">Select Role</option>
-            <option value="Teacher">Teacher</option>
-            <option value="Student">Student</option>
-          </select> 
-
-            <button
-              className="submit_btn"
-              type="submit"
-              disabled={registerLoading}
-            >
-              {registerLoading ? "Registering..." : "Submit"}
-            </button>
-          </form>
-        </div>
-      </ModalView1>
-    </div>
-     </>
+              >
+                {registerLoading ? "Registering..." : "Submit"}
+              </button>
+            </form>
+          </div>
+        </ModalView1>
+      </div>
+    </>
   );
 };
 

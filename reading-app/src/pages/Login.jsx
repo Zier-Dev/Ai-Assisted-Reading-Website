@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "../style/Login.css";
+import schoolLogo from "../assets/School_Logo_cropped.png";
 
 
 
@@ -10,57 +11,62 @@ function Login({ onGoToRegister }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleLogin(event) {
-    event.preventDefault();
-    setError("");
-    setLoading(true);
 
-    if (!name || !password || !role) {
-      setError("Please fill in all fields.");
-      setLoading(false);
-      return;
-    }
+async function handleLogin(event) {
+  event.preventDefault();
+  setError("");
 
-    try {
-      const response = await fetch('http://localhost:5000/api/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          user: name,       
-          password: password,
-          role: role
-        })
-      });
-
-      const data = await response.json();
-
-   if (response.ok) {
-        sessionStorage.setItem('user', JSON.stringify(data.user));
-        if (data.user.role === 'Admin') {
-          window.location.href = '/Admin';
-        } else if (data.user.role === 'Teacher') {
-          window.location.href = '/Teacher';
-        } else if (data.user.role === 'Student') {
-          window.location.href = '/Reading';
-        } 
-      } else {
-        setError(data.error || "Login failed");
-      }
-    } catch (err) {
-      setError("Cannot connect to server.");
-    } finally {
-      setLoading(false);
-    }
+  if (!name || !password || !role) {
+    setError("Please fill in all fields.");
+    return;
   }
+
+  setLoading(true);
+
+  try {
+    const response = await fetch(`${import.meta.env.VITE_API_URL}/api/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        user: name,
+        password: password,
+        role: role,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+      sessionStorage.setItem("user", JSON.stringify(data.user));
+
+      if (data.user.role === "Admin") {
+        window.location.href = "/Admin";
+      } else if (data.user.role === "Teacher") {
+        window.location.href = "/Teacher";
+      } else if (data.user.role === "Student") {
+        window.location.href = "/Reading";
+      }
+    } else {
+      setError(data.error || "Login failed");
+    }
+  } catch (err) {
+    console.error("Login error:", err);
+    setError("Cannot connect to server.");
+  } finally {
+    setLoading(false);
+  }
+}
 
   return (
     <div className="login-container">
      
      
      <div className="school-header">
-         <img src="/src/assets/School_Logo_cropped.png" alt="School Logo" className="school-logo" />
+         <img  src={schoolLogo}
+  alt="School Logo"
+  className="school-logo"/>
         <h1 className="school-title">
           Medroso-Mendoza National High School 
           <span className="subtitle">Reading System</span>

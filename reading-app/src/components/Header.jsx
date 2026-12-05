@@ -1,13 +1,14 @@
 import React from "react";
 import { LogOut } from "lucide-react";
 import "./Header.css";
+import schoolLogo from "../assets/School_Logo_cropped.png";
 
 function Header({ title = "Dashboard", onLogout }) {
   return (
   <header className="shared-header">
   <div className="shared-brand">
     <img
-      src="/src/assets/School_Logo_cropped.png"
+      src={schoolLogo}
       alt="School Logo"
       className="shared-logo"
     />

@@ -1,4 +1,4 @@
-const express = require("express");
+﻿const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const bcrypt = require("bcryptjs");
@@ -7,6 +7,17 @@ const Groq = require("groq-sdk");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const pool = require("./db/pool");
+
+pool.query('SELECT NOW()')
+  .then(result => {
+    console.log('Database connected successfully!');
+    console.log('Database time:', result.rows[0].now);
+  })
+  .catch(error => {
+    console.error('Database connection failed:', error.message);
+  });
+
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -84,7 +95,7 @@ const hideQuizAnswers = (questions) => {
 app.get("/api/users", async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT * FROM users ORDER BY user_id"
+       "SELECT * FROM public.users ORDER BY user_id"
     );
 
     res.json(result.rows);
@@ -101,7 +112,7 @@ app.post("/api/login", async (req, res) => {
 
   try {
     const result = await pool.query(
-      'SELECT * FROM users WHERE "user" = $1',
+      'SELECT * FROM public.users WHERE "user" = $1',
       [trimmedUser]
     );
 
@@ -167,7 +178,7 @@ app.post("/api/register", async (req, res) => {
     }
 
     const existingUser = await pool.query(
-      'SELECT user_id FROM users WHERE LOWER("user") = LOWER($1)',
+      'SELECT user_id FROM public.users WHERE LOWER("user") = LOWER($1)',
       [user]
     );
 
@@ -180,7 +191,7 @@ app.post("/api/register", async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const result = await pool.query(
-      `INSERT INTO users ("user", full_name, password, role)
+      `INSERT INTO public.users ("user", full_name, password, role)
        VALUES ($1, $2, $3, $4)
        RETURNING user_id, "user", full_name, role`,
       [user, full_name, hashedPassword, role]
@@ -210,7 +221,7 @@ app.post("/api/register", async (req, res) => {
 app.delete("/api/users/:id", async (req, res) => {
   try {
     const result = await pool.query(
-      "DELETE FROM users WHERE user_id = $1 RETURNING user_id",
+      "DELETE FROM public.users WHERE user_id = $1 RETURNING user_id",
       [req.params.id]
     );
 
@@ -234,7 +245,7 @@ app.get("/api/teachers", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT user_id, full_name
-       FROM users
+       FROM public.users
        WHERE role = $1
        ORDER BY full_name`,
       ["Teacher"]
@@ -262,7 +273,7 @@ app.get("/api/students/:id/teacher", async (req, res) => {
 
     const result = await pool.query(
       `SELECT teacher_id
-       FROM users
+       FROM public.users
        WHERE user_id = $1 AND role = $2`,
       [studentId, "Student"]
     );
@@ -298,7 +309,7 @@ app.put("/api/students/:id/teacher", async (req, res) => {
 
     const teacherResult = await pool.query(
       `SELECT user_id
-       FROM users
+       FROM public.users
        WHERE user_id = $1 AND role = $2`,
       [teacherId, "Teacher"]
     );
@@ -310,11 +321,11 @@ app.put("/api/students/:id/teacher", async (req, res) => {
     }
 
     const result = await pool.query(
-      `UPDATE users
+      `UPDATE public.users
        SET teacher_id = $1,
            section = (
              SELECT section
-             FROM users
+             FROM public.users
              WHERE user_id = $1 AND role = 'Teacher'
            )
        WHERE user_id = $2 AND role = $3
@@ -365,7 +376,7 @@ app.post("/api/generate-reading", async (req, res) => {
     }
 
     const studentResult = await pool.query(
-      "SELECT user_id FROM users WHERE user_id = $1 AND role = $2",
+      "SELECT user_id FROM public.users WHERE user_id = $1 AND role = $2",
       [studentId, "Student"]
     );
 
@@ -377,11 +388,11 @@ app.post("/api/generate-reading", async (req, res) => {
 
     const unreadResult = await pool.query(
       `SELECT rp.passage_id, rp.difficulty, rp.paragraph
-       FROM reading_passages rp
+       FROM public.reading_passages rp
        WHERE rp.difficulty = $1
          AND NOT EXISTS (
            SELECT 1
-           FROM student_passage_reads spr
+           FROM public.student_passage_reads spr
            WHERE spr.student_id = $2
              AND spr.passage_id = rp.passage_id
          )
@@ -404,7 +415,7 @@ app.post("/api/generate-reading", async (req, res) => {
 
     const existingResult = await pool.query(
       `SELECT passage_id, difficulty, paragraph
-       FROM reading_passages
+       FROM public.reading_passages
        ORDER BY passage_id ASC`
     );
 
@@ -526,25 +537,25 @@ Return ONLY the reading passage.
       );
 
       const countResult = await client.query(
-        "SELECT COUNT(*)::int AS total FROM reading_passages"
+        "SELECT COUNT(*)::int AS total FROM public.reading_passages"
       );
 
       if (countResult.rows[0].total >= 100) {
         await client.query(
           `WITH oldest AS (
              SELECT passage_id
-             FROM reading_passages
+             FROM public.reading_passages
              ORDER BY created_at ASC, passage_id ASC
              LIMIT 1
            )
-           DELETE FROM reading_passages rp
+           DELETE FROM public.reading_passages rp
            USING oldest
            WHERE rp.passage_id = oldest.passage_id`
         );
       }
 
       const insertResult = await client.query(
-        `INSERT INTO reading_passages (difficulty, paragraph)
+        `INSERT INTO public.reading_passages (difficulty, paragraph)
          VALUES ($1, $2)
          RETURNING passage_id, difficulty, paragraph`,
         [difficulty, paragraph]
@@ -594,7 +605,7 @@ app.get("/api/reading-passages/:passageId/quiz", async (req, res) => {
   try {
     const passageResult = await pool.query(
       `SELECT passage_id, difficulty, paragraph
-       FROM reading_passages
+       FROM public.reading_passages
        WHERE passage_id = $1`,
       [passageId]
     );
@@ -608,7 +619,7 @@ app.get("/api/reading-passages/:passageId/quiz", async (req, res) => {
     // Return the saved quiz if one already exists.
     const existingQuiz = await pool.query(
       `SELECT quiz_id, questions
-       FROM reading_quizzes
+       FROM public.reading_quizzes
        WHERE passage_id = $1`,
       [passageId]
     );
@@ -698,7 +709,7 @@ The correctAnswer must be the zero-based index of the correct option.
 
     // Save the quiz. The unique passage_id prevents duplicate quizzes.
     const savedQuiz = await pool.query(
-      `INSERT INTO reading_quizzes (passage_id, questions)
+      `INSERT INTO public.reading_quizzes (passage_id, questions)
        VALUES ($1, $2::jsonb)
        ON CONFLICT (passage_id)
        DO UPDATE SET passage_id = EXCLUDED.passage_id
@@ -750,7 +761,7 @@ app.post("/api/reading-quizzes/:quizId/attempts", async (req, res) => {
   try {
     const studentResult = await pool.query(
       `SELECT user_id
-       FROM users
+       FROM public.users
        WHERE user_id = $1 AND role = 'Student'`,
       [studentId]
     );
@@ -763,7 +774,7 @@ app.post("/api/reading-quizzes/:quizId/attempts", async (req, res) => {
 
     const quizResult = await pool.query(
       `SELECT quiz_id, questions
-       FROM reading_quizzes
+       FROM public.reading_quizzes
        WHERE quiz_id = $1`,
       [quizId]
     );
@@ -791,7 +802,7 @@ app.post("/api/reading-quizzes/:quizId/attempts", async (req, res) => {
     });
 
     const result = await pool.query(
-      `INSERT INTO reading_quiz_attempts
+      `INSERT INTO public.reading_quiz_attempts
         (student_id, quiz_id, answers, score, total_questions)
        VALUES ($1, $2, $3::jsonb, $4, 10)
        RETURNING attempt_id, student_id, quiz_id,
@@ -836,9 +847,9 @@ app.get("/api/students/:studentId/quiz-attempts", async (req, res) => {
          rq.passage_id,
          rp.difficulty,
          rp.paragraph
-       FROM reading_quiz_attempts qa
-       JOIN reading_quizzes rq ON rq.quiz_id = qa.quiz_id
-       JOIN reading_passages rp ON rp.passage_id = rq.passage_id
+       FROM public.reading_quiz_attempts qa
+       JOIN public.reading_quizzes rq ON rq.quiz_id = qa.quiz_id
+       JOIN public.reading_passages rp ON rp.passage_id = rq.passage_id
        WHERE qa.student_id = $1
        ORDER BY qa.created_at DESC`,
       [studentId]
@@ -869,7 +880,7 @@ app.get(
     try {
       const student = await pool.query(
         `SELECT user_id
-         FROM users
+         FROM public.users
          WHERE user_id = $1
            AND teacher_id = $2
            AND role = 'Student'`,
@@ -894,9 +905,9 @@ app.get(
            rq.questions,
            rp.difficulty,
            rp.paragraph
-         FROM reading_quiz_attempts qa
-         JOIN reading_quizzes rq ON rq.quiz_id = qa.quiz_id
-         JOIN reading_passages rp ON rp.passage_id = rq.passage_id
+         FROM public.reading_quiz_attempts qa
+         JOIN public.reading_quizzes rq ON rq.quiz_id = qa.quiz_id
+         JOIN public.reading_passages rp ON rp.passage_id = rq.passage_id
          WHERE qa.student_id = $1
          ORDER BY qa.created_at DESC`,
         [studentId]
@@ -928,7 +939,7 @@ app.post("/api/reading-passages/:passageId/read", async (req, res) => {
     }
 
     const studentResult = await pool.query(
-      "SELECT user_id FROM users WHERE user_id = $1 AND role = $2",
+      "SELECT user_id FROM public.users WHERE user_id = $1 AND role = $2",
       [studentId, "Student"]
     );
 
@@ -939,7 +950,7 @@ app.post("/api/reading-passages/:passageId/read", async (req, res) => {
     }
 
     const passageResult = await pool.query(
-      "SELECT passage_id FROM reading_passages WHERE passage_id = $1",
+      "SELECT passage_id FROM public.reading_passages WHERE passage_id = $1",
       [passageId]
     );
 
@@ -950,7 +961,7 @@ app.post("/api/reading-passages/:passageId/read", async (req, res) => {
     }
 
     await pool.query(
-      `INSERT INTO student_passage_reads (student_id, passage_id)
+      `INSERT INTO public.student_passage_reads (student_id, passage_id)
        VALUES ($1, $2)
        ON CONFLICT (student_id, passage_id) DO NOTHING`,
       [studentId, passageId]
@@ -1000,7 +1011,7 @@ app.get("/api/teachers/:id/students", async (req, res) => {
                )
                ORDER BY ra.created_at DESC
              )
-             FROM reading_attempts ra
+             FROM public.reading_attempts ra
              WHERE ra.student_id = u.user_id
            ),
            '[]'::json
@@ -1019,14 +1030,14 @@ app.get("/api/teachers/:id/students", async (req, res) => {
                )
                ORDER BY qa.created_at DESC
              )
-             FROM reading_quiz_attempts qa
-             JOIN reading_quizzes rq ON rq.quiz_id = qa.quiz_id
-             JOIN reading_passages rp ON rp.passage_id = rq.passage_id
+             FROM public.reading_quiz_attempts qa
+             JOIN public.reading_quizzes rq ON rq.quiz_id = qa.quiz_id
+             JOIN public.reading_passages rp ON rp.passage_id = rq.passage_id
              WHERE qa.student_id = u.user_id
            ),
            '[]'::json
          ) AS quiz_history
-       FROM users u
+       FROM public.users u
        WHERE u.role = $1
          AND u.teacher_id = $2
        ORDER BY u.full_name`,
@@ -1059,7 +1070,7 @@ app.post("/api/reading-attempts", async (req, res) => {
 
     const student = await pool.query(
       `SELECT user_id
-       FROM users
+       FROM public.users
        WHERE user_id = $1 AND role = $2`,
       [studentId, "Student"]
     );
@@ -1071,7 +1082,7 @@ app.post("/api/reading-attempts", async (req, res) => {
     }
 
     const result = await pool.query(
-      `INSERT INTO reading_attempts (student_id, difficulty)
+      `INSERT INTO public.reading_attempts (student_id, difficulty)
        VALUES ($1, $2)
        RETURNING attempt_id, student_id, difficulty, created_at`,
       [studentId, difficulty]
@@ -1105,14 +1116,14 @@ app.delete("/api/students/:studentId/reading-attempts", async (req, res) => {
     await client.query("BEGIN");
 
     const quizResult = await client.query(
-      `DELETE FROM reading_quiz_attempts
+      `DELETE FROM public.reading_quiz_attempts
        WHERE student_id = $1
        RETURNING attempt_id`,
       [studentId]
     );
 
     const readingResult = await client.query(
-      `DELETE FROM reading_attempts
+      `DELETE FROM public.reading_attempts
        WHERE student_id = $1
        RETURNING attempt_id`,
       [studentId]
@@ -1154,7 +1165,7 @@ app.delete(
       }
 
       const result = await pool.query(
-        `UPDATE users
+        `UPDATE public.users
          SET teacher_id = NULL
          WHERE user_id = $1
            AND teacher_id = $2
@@ -1199,7 +1210,7 @@ app.get("/api/teachers/:id/section", async (req, res) => {
 
     const result = await pool.query(
       `SELECT section
-       FROM users
+       FROM public.users
        WHERE user_id = $1 AND role = 'Teacher'`,
       [teacherId]
     );
@@ -1245,7 +1256,7 @@ app.put("/api/teachers/:id/section", async (req, res) => {
     await client.query("BEGIN");
 
     const teacherResult = await client.query(
-      `UPDATE users
+      `UPDATE public.users
        SET section = $1
        WHERE user_id = $2 AND role = 'Teacher'
        RETURNING user_id`,
@@ -1260,7 +1271,7 @@ app.put("/api/teachers/:id/section", async (req, res) => {
     }
 
     await client.query(
-      `UPDATE users
+      `UPDATE public.users
        SET section = $1
        WHERE teacher_id = $2 AND role = 'Student'`,
       [section, teacherId]
@@ -1300,7 +1311,7 @@ app.get("/api/teachers/:teacherId/assessments", async (req, res) => {
 
   try {
     const teacher = await pool.query(
-      "SELECT user_id FROM users WHERE user_id = $1 AND role = 'Teacher'",
+      "SELECT user_id FROM public.users WHERE user_id = $1 AND role = 'Teacher'",
       [teacherId]
     );
 
@@ -1312,7 +1323,7 @@ app.get("/api/teachers/:teacherId/assessments", async (req, res) => {
 
     const result = await pool.query(
       `SELECT assessment_id, teacher_id, title, paragraph, created_at
-       FROM assessments
+       FROM public.assessments
        WHERE teacher_id = $1
        ORDER BY created_at DESC, assessment_id DESC`,
       [teacherId]
@@ -1357,9 +1368,9 @@ app.post("/api/teachers/:teacherId/assessments", async (req, res) => {
 
   try {
     const result = await pool.query(
-      `INSERT INTO assessments (teacher_id, title, paragraph)
+      `INSERT INTO public.assessments (teacher_id, title, paragraph)
        SELECT user_id, $2, $3
-       FROM users
+       FROM public.users
        WHERE user_id = $1 AND role = 'Teacher'
        RETURNING assessment_id, teacher_id, title, paragraph, created_at`,
       [teacherId, title, paragraph]
@@ -1418,7 +1429,7 @@ app.put(
 
     try {
       const result = await pool.query(
-        `UPDATE assessments
+        `UPDATE public.assessments
          SET title = $1,
              paragraph = $2
          WHERE assessment_id = $3
@@ -1461,7 +1472,7 @@ app.delete(
 
     try {
       const result = await pool.query(
-        `DELETE FROM assessments
+        `DELETE FROM public.assessments
          WHERE assessment_id = $1
            AND teacher_id = $2
          RETURNING assessment_id`,
@@ -1509,7 +1520,7 @@ app.post("/api/students/:studentId/assessments", async (req, res) => {
 
     const student = await client.query(
       `SELECT user_id
-       FROM users
+       FROM public.users
        WHERE user_id = $1
          AND role = 'Student'
          AND teacher_id = $2
@@ -1526,7 +1537,7 @@ app.post("/api/students/:studentId/assessments", async (req, res) => {
 
     const assessment = await client.query(
       `SELECT assessment_id
-       FROM assessments
+       FROM public.assessments
        WHERE assessment_id = $1
          AND teacher_id = $2`,
       [assessmentId, teacherId]
@@ -1540,14 +1551,14 @@ app.post("/api/students/:studentId/assessments", async (req, res) => {
     }
 
     await client.query(
-      `UPDATE student_assessments
+      `UPDATE public.student_assessments
        SET status = 'Replaced'
        WHERE student_id = $1 AND status = 'Assigned'`,
       [studentId]
     );
 
     const inserted = await client.query(
-      `INSERT INTO student_assessments
+      `INSERT INTO public.student_assessments
          (student_id, assessment_id, status)
        VALUES ($1, $2, 'Assigned')
        RETURNING assignment_id, student_id, assessment_id,
@@ -1584,7 +1595,7 @@ app.get("/api/students/:studentId/assessment", async (req, res) => {
 
   try {
     const student = await pool.query(
-      "SELECT user_id FROM users WHERE user_id = $1 AND role = 'Student'",
+      "SELECT user_id FROM public.users WHERE user_id = $1 AND role = 'Student'",
       [studentId]
     );
 
@@ -1602,8 +1613,8 @@ app.get("/api/students/:studentId/assessment", async (req, res) => {
          a.assessment_id,
          a.title,
          a.paragraph
-       FROM student_assessments sa
-       JOIN assessments a
+       FROM public.student_assessments sa
+       JOIN public.assessments a
          ON a.assessment_id = sa.assessment_id
        WHERE sa.student_id = $1
          AND sa.status = 'Assigned'
@@ -1636,7 +1647,7 @@ app.post("/api/student-assessments/:assignmentId/finish", async (req, res) => {
 
   try {
     const result = await pool.query(
-      `UPDATE student_assessments
+      `UPDATE public.student_assessments
        SET status = 'Completed',
            completed_at = CURRENT_TIMESTAMP
        WHERE assignment_id = $1
