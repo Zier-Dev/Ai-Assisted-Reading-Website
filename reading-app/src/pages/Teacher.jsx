@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 
 import "../style/Teacher.css";
+import "../style/TeacherAssessments.css";
 
 import { LogOut } from "lucide-react";
 
@@ -24,6 +25,9 @@ function Teacher({ user, onLogout }) {
   // Assessment management states
   const [assessments, setAssessments] = useState([]);
   const [showAddAssessment, setShowAddAssessment] = useState(false);
+  const [showAssessmentsModal, setShowAssessmentsModal] = useState(false);
+  const [viewingAssessment, setViewingAssessment] = useState(null);
+  const [editingAssessment, setEditingAssessment] = useState(null);
   const [showAssignAssessment, setShowAssignAssessment] = useState(false);
   const [assessmentTitle, setAssessmentTitle] = useState("");
   const [assessmentParagraph, setAssessmentParagraph] = useState("");
@@ -139,15 +143,63 @@ function Teacher({ user, onLogout }) {
           throw new Error("Invalid student data received.");
         }
 
-        const formattedStudents = data.map((student) => ({
-          id: student.user_id,
+        const formattedStudents = data.map((student) => {
+  // Existing reading practice history
+  const readingHistory = Array.isArray(student.history)
+    ? student.history
+    : [];
 
-          name: student.full_name || "Unnamed Student",
+  // Quiz scores returned separately by the backend
+  const quizHistory = Array.isArray(student.quiz_history)
+    ? student.quiz_history.map((quiz) => {
+        const createdAt = quiz.created_at
+          ? new Date(quiz.created_at)
+          : null;
 
-          section: student.section || "Not specified",
+        return {
+          id: `quiz-${quiz.attempt_id}`,
+          type: "Quiz",
+          activity: "Reading Comprehension Quiz",
+          score: quiz.score,
+          total_questions: quiz.total_questions || 10,
+          status: "Completed",
+          created_at: quiz.created_at,
+          date: createdAt
+            ? createdAt.toLocaleDateString()
+            : "—",
+          time: createdAt
+            ? createdAt.toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "—",
+        };
+      })
+    : [];
 
-          history: Array.isArray(student.history) ? student.history : [],
-        }));
+  // Combine reading practices and quiz attempts
+  const combinedHistory = [...readingHistory, ...quizHistory];
+
+  // Sort from newest to oldest
+  combinedHistory.sort((a, b) => {
+    const dateA = a.created_at
+      ? new Date(a.created_at).getTime()
+      : 0;
+
+    const dateB = b.created_at
+      ? new Date(b.created_at).getTime()
+      : 0;
+
+    return dateB - dateA;
+  });
+
+  return {
+    id: student.user_id,
+    name: student.full_name || "Unnamed Student",
+    section: student.section || "Not specified",
+    history: combinedHistory,
+  };
+});
 
         setStudents(formattedStudents);
       } catch (err) {
@@ -210,24 +262,80 @@ function Teacher({ user, onLogout }) {
       setAssessmentSaving(true);
       setAssessmentError("");
       const response = await fetch(
-        `${API_URL}/api/teachers/${teacherId}/assessments`,
+        editingAssessment
+          ? `${API_URL}/api/teachers/${teacherId}/assessments/${editingAssessment.assessment_id}`
+          : `${API_URL}/api/teachers/${teacherId}/assessments`,
         {
-          method: "POST",
+          method: editingAssessment ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title, paragraph }),
         },
       );
       const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.message || "Failed to create assessment.");
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to save assessment.");
+      }
 
-      setAssessments((current) => [data.assessment, ...current]);
+      if (editingAssessment) {
+        setAssessments((current) =>
+          current.map((item) =>
+            item.assessment_id === editingAssessment.assessment_id
+              ? data.assessment
+              : item
+          )
+        );
+        setViewingAssessment(data.assessment);
+      } else {
+        setAssessments((current) => [data.assessment, ...current]);
+      }
+
       setAssessmentTitle("");
       setAssessmentParagraph("");
+      setEditingAssessment(null);
       setShowAddAssessment(false);
     } catch (err) {
       console.error("Create assessment error:", err);
       setAssessmentError(err.message || "Failed to create assessment.");
+    } finally {
+      setAssessmentSaving(false);
+    }
+  };
+
+  const handleEditAssessment = (assessment) => {
+    setEditingAssessment(assessment);
+    setAssessmentTitle(assessment.title);
+    setAssessmentParagraph(assessment.paragraph);
+    setAssessmentError("");
+    setShowAssessmentsModal(false);
+    setShowAddAssessment(true);
+  };
+
+  const handleDeleteAssessment = async (assessment) => {
+    const confirmed = window.confirm(
+      `Delete assessment "${assessment.title}"?`
+    );
+    if (!confirmed) return;
+
+    try {
+      setAssessmentSaving(true);
+      const response = await fetch(
+        `${API_URL}/api/teachers/${teacherId}/assessments/${assessment.assessment_id}`,
+        { method: "DELETE" }
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to delete assessment.");
+      }
+
+      setAssessments((current) =>
+        current.filter((item) => item.assessment_id !== assessment.assessment_id)
+      );
+      if (viewingAssessment?.assessment_id === assessment.assessment_id) {
+        setViewingAssessment(null);
+      }
+    } catch (err) {
+      console.error("Delete assessment error:", err);
+      alert(err.message || "Failed to delete assessment.");
     } finally {
       setAssessmentSaving(false);
     }
@@ -286,7 +394,8 @@ function Teacher({ user, onLogout }) {
   // Calculate dashboard statistics.
 
   const totalPractices = students.reduce(
-    (total, student) => total + student.history.length,
+    (total, student) =>
+      total + student.history.filter((item) => item.type !== "Quiz").length,
 
     0,
   );
@@ -502,15 +611,29 @@ function Teacher({ user, onLogout }) {
               </strong>
             </p>
             <button
-            type="button"
-            className="teacher-section-button"
-            onClick={() => {
-              setAssessmentError("");
-              setShowAddAssessment(true);
-            }}
-          >
-            Add Assessment
-          </button>
+              type="button"
+              className="teacher-section-button"
+              onClick={() => {
+                setAssessmentError("");
+                setEditingAssessment(null);
+                setAssessmentTitle("");
+                setAssessmentParagraph("");
+                setShowAddAssessment(true);
+              }}
+            >
+              Add Assessment
+            </button>
+
+            <button
+              type="button"
+              className="teacher-section-button"
+              onClick={() => {
+                setViewingAssessment(null);
+                setShowAssessmentsModal(true);
+              }}
+            >
+              View Assessments
+            </button>
 
             <button
               type="button"
@@ -654,7 +777,7 @@ function Teacher({ user, onLogout }) {
           <section className="teacher-card teacher-history">
             <div className="teacher-history-heading">
               <div>
-                <h2>Reading Practice History</h2>
+                <h2>Reading &amp; Quiz History</h2>
 
                 <p>
                   {selectedStudent.name} — {selectedStudent.section}
@@ -682,11 +805,9 @@ function Teacher({ user, onLogout }) {
                 <thead>
                   <tr>
                     <th>Date</th>
-
                     <th>Time</th>
-
-                    <th>Difficulty</th>
-
+                    <th>Activity</th>
+                    <th>Score</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -694,8 +815,8 @@ function Teacher({ user, onLogout }) {
                 <tbody>
                   {selectedStudent.history.length === 0 ? (
                     <tr>
-                      <td colSpan="4" className="teacher-empty">
-                        No reading practice records are available yet.
+                      <td colSpan="5" className="teacher-empty">
+                        No reading or quiz records are available yet.
                       </td>
                     </tr>
                   ) : (
@@ -705,7 +826,13 @@ function Teacher({ user, onLogout }) {
 
                         <td>{practice.time || "—"}</td>
 
-                        <td>{practice.difficulty || "—"}</td>
+                        <td>{practice.activity || practice.difficulty || "Reading Practice"}</td>
+
+                        <td>
+                          {practice.type === "Quiz"
+                            ? `${practice.score}/${practice.total_questions}`
+                            : "—"}
+                        </td>
 
                         <td>
                           <span className="teacher-status">
@@ -724,6 +851,81 @@ function Teacher({ user, onLogout }) {
 
       {/* Section setup/edit modal */}
 
+      {showAssessmentsModal && (
+        <div
+          className="teacher-section-overlay"
+          onClick={() => {
+            setShowAssessmentsModal(false);
+            setViewingAssessment(null);
+          }}
+        >
+          <div
+            className="teacher-section-modal"
+            role="dialog"
+            aria-modal="true"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2>My Assessments</h2>
+
+            {assessments.length === 0 ? (
+              <p>You haven't created any assessments yet.</p>
+            ) : (
+              <div className="teacher-assessment-list">
+                {assessments.map((assessment) => (
+                  <div
+                    key={assessment.assessment_id}
+                    className="teacher-assessment-item"
+                  >
+                    <button
+                      type="button"
+                      className="teacher-view-button"
+                      onClick={() => setViewingAssessment(assessment)}
+                    >
+                      {assessment.title}
+                    </button>
+                    <button
+                      type="button"
+                      className="teacher-view-button"
+                      onClick={() => handleEditAssessment(assessment)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="teacher-remove-button"
+                      onClick={() => handleDeleteAssessment(assessment)}
+                      disabled={assessmentSaving}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {viewingAssessment && (
+              <div className="teacher-assessment-preview">
+                <h3>{viewingAssessment.title}</h3>
+                <p>{viewingAssessment.paragraph}</p>
+              </div>
+            )}
+
+            <div className="teacher-section-modal-actions">
+              <button
+                type="button"
+                className="teacher-section-cancel"
+                onClick={() => {
+                  setShowAssessmentsModal(false);
+                  setViewingAssessment(null);
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showAddAssessment && (
         <div
           className="teacher-section-overlay"
@@ -735,7 +937,7 @@ function Teacher({ user, onLogout }) {
             aria-modal="true"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2>Add Assessment</h2>
+            <h2>{editingAssessment ? "Edit Assessment" : "Add Assessment"}</h2>
             <form onSubmit={handleCreateAssessment}>
               <label htmlFor="assessment-title">Assessment Title</label>
               <input
@@ -763,7 +965,12 @@ function Teacher({ user, onLogout }) {
                 <button
                   type="button"
                   className="teacher-section-cancel"
-                  onClick={() => setShowAddAssessment(false)}
+                  onClick={() => {
+                    setShowAddAssessment(false);
+                    setEditingAssessment(null);
+                    setAssessmentTitle("");
+                    setAssessmentParagraph("");
+                  }}
                   disabled={assessmentSaving}
                 >
                   Cancel
@@ -773,7 +980,7 @@ function Teacher({ user, onLogout }) {
                   className="teacher-section-save"
                   disabled={assessmentSaving}
                 >
-                  {assessmentSaving ? "Saving..." : "Save Assessment"}
+                  {assessmentSaving ? "Saving..." : editingAssessment ? "Save Changes" : "Save Assessment"}
                 </button>
               </div>
             </form>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 
 import "../style/Reading.css";
+import "../style/ReadingQuiz.css";
 
 import {
   LogOut,
@@ -26,21 +27,13 @@ function Reading({ onLogout }) {
   });
 
   const [difficulty, setDifficulty] = useState("Easy");
-
   const [started, setStarted] = useState(false);
-
   const [speed, setSpeed] = useState(0.9);
-
   const [speaking, setSpeaking] = useState(false);
-
   const [activeWord, setActiveWord] = useState(null);
-
   const [paragraph, setParagraph] = useState("");
-
   const [passageId, setPassageId] = useState(null);
-
   const [loading, setLoading] = useState(false);
-
   const [error, setError] = useState("");
 
   // Assessment mode and activity selection
@@ -50,16 +43,22 @@ function Reading({ onLogout }) {
   const [assignedAssessment, setAssignedAssessment] = useState(null);
   const [finishingAssessment, setFinishingAssessment] = useState(false);
 
+  // Reading quiz states
+  const [quizMode, setQuizMode] = useState(false);
+  const [quizId, setQuizId] = useState(null);
+  const [quizPassageId, setQuizPassageId] = useState(null);
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [quizAnswers, setQuizAnswers] = useState([]);
+  const [quizResult, setQuizResult] = useState(null);
+  const [quizLoading, setQuizLoading] = useState(false);
+  const [quizSubmitting, setQuizSubmitting] = useState(false);
+  const [quizError, setQuizError] = useState("");
+
   // Teacher assignment modal states
-
   const [showTeacherModal, setShowTeacherModal] = useState(false);
-
   const [teachers, setTeachers] = useState([]);
-
   const [selectedTeacher, setSelectedTeacher] = useState("");
-
   const [savingTeacher, setSavingTeacher] = useState(false);
-
   const [teacherError, setTeacherError] = useState("");
 
   const words = paragraph.split(/\s+/).filter(Boolean);
@@ -67,7 +66,6 @@ function Reading({ onLogout }) {
   const userId = user?.user_id ?? user?.id;
 
   // Check if the student already has an assigned teacher
-
   useEffect(() => {
     if (!userId || user?.role !== "Student") return;
 
@@ -76,7 +74,7 @@ function Reading({ onLogout }) {
     async function checkTeacher() {
       try {
         const response = await fetch(
-          `${API_URL}/api/students/${userId}/teacher`,
+          `${API_URL}/api/students/${userId}/teacher`
         );
 
         if (!response.ok) {
@@ -88,10 +86,11 @@ function Reading({ onLogout }) {
         if (cancelled) return;
 
         // A student with an assigned teacher can choose an activity.
-        if (data.teacher_id) setShowActivityModal(true);
+        if (data.teacher_id) {
+          setShowActivityModal(true);
+        }
 
-        // No assigned teacher: load teachers and open the modal
-
+        // No assigned teacher: load teachers and open the modal.
         if (!data.teacher_id) {
           const teacherResponse = await fetch(`${API_URL}/api/teachers`);
 
@@ -112,16 +111,11 @@ function Reading({ onLogout }) {
           console.log("Parsed teacher list:", teacherList);
 
           setTeachers(teacherList);
-
           setShowTeacherModal(true);
 
           if (teacherList.length === 0) {
-            setTeacherError("No teachers found.");
-          }
-
-          if (teacherList.length === 0) {
             setTeacherError(
-              "No teachers are available yet. Please contact your administrator.",
+              "No teachers are available yet. Please contact your administrator."
             );
           }
         }
@@ -131,7 +125,7 @@ function Reading({ onLogout }) {
         console.error("Teacher assignment error:", err);
 
         setTeacherError(
-          err.message || "Unable to check your teacher assignment.",
+          err.message || "Unable to check your teacher assignment."
         );
 
         setShowTeacherModal(true);
@@ -146,7 +140,6 @@ function Reading({ onLogout }) {
   }, [API_URL, userId, user?.role]);
 
   // Stop speech when leaving the page
-
   useEffect(() => {
     return () => {
       window.speechSynthesis.cancel();
@@ -155,9 +148,7 @@ function Reading({ onLogout }) {
 
   const stopSpeech = () => {
     window.speechSynthesis.cancel();
-
     setSpeaking(false);
-
     setActiveWord(null);
   };
 
@@ -171,9 +162,7 @@ function Reading({ onLogout }) {
     utterance.rate = speed;
 
     utterance.onstart = () => setSpeaking(true);
-
     utterance.onend = () => setSpeaking(false);
-
     utterance.onerror = () => setSpeaking(false);
 
     window.speechSynthesis.speak(utterance);
@@ -193,50 +182,43 @@ function Reading({ onLogout }) {
     utterance.rate = speed;
 
     utterance.onend = () => setActiveWord(null);
-
     utterance.onerror = () => setActiveWord(null);
 
     window.speechSynthesis.speak(utterance);
   };
 
-  // NEW: Mark the current passage as read in the database.
-
+  // Mark the current passage as read in the database.
   async function markCurrentPassageAsRead() {
-    // If there is no current passage, there is nothing to mark.
-
     if (!passageId) return true;
 
     if (!userId || user?.role !== "Student") {
       setError("Your student account ID is missing. Please log in again.");
-
       return false;
     }
 
     try {
       const response = await fetch(
         `${API_URL}/api/reading-passages/${passageId}/read`,
-
         {
           method: "POST",
-
           headers: {
             "Content-Type": "application/json",
           },
-
           body: JSON.stringify({
             student_id: userId,
           }),
-        },
+        }
       );
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Failed to save this passage as read.");
+        throw new Error(
+          data.error || data.message || "Failed to save this passage as read."
+        );
       }
 
-      // NEW: Clear the current passage ID after successfully saving.
-
+      // Clear the current passage ID after successfully saving.
       setPassageId(null);
 
       return true;
@@ -249,42 +231,32 @@ function Reading({ onLogout }) {
     }
   }
 
-  // UPDATED: Retrieve the next unread passage from the database.
-
+  // Retrieve the next unread passage from the database.
   async function startReading() {
     setLoading(true);
-
     setError("");
 
     try {
-      // NEW: If the student is requesting another passage,
-
-      // mark the currently displayed passage as read first.
-
+      // Mark the currently displayed passage as read first.
       const markedAsRead = await markCurrentPassageAsRead();
 
       if (!markedAsRead) return;
 
-      // NEW: Make sure the logged-in account is a student.
-
+      // Make sure the logged-in account is a student.
       if (!userId || user?.role !== "Student") {
         throw new Error(
-          "Your student account ID is missing. Please log in again.",
+          "Your student account ID is missing. Please log in again."
         );
       }
 
-      // UPDATED: Send both difficulty and student ID to the backend.
-
+      // Request a passage from the backend.
       const response = await fetch(`${API_URL}/api/generate-reading`, {
         method: "POST",
-
         headers: {
           "Content-Type": "application/json",
         },
-
         body: JSON.stringify({
           difficulty,
-
           student_id: userId,
         }),
       });
@@ -292,44 +264,37 @@ function Reading({ onLogout }) {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Failed to retrieve a reading passage.");
+        throw new Error(
+          data.error || data.message || "Failed to retrieve a reading passage."
+        );
       }
-
-      // NEW: Make sure the backend returned a valid passage and ID.
 
       if (!data.paragraph || !data.paragraph.trim() || !data.passage_id) {
         throw new Error("The server returned an invalid reading passage.");
       }
 
-      // NEW: Display the passage retrieved from the database or AI.
-
+      // Display the passage.
       setParagraph(data.paragraph.trim());
 
-      // NEW: Remember its database ID for read tracking.
-
+      // Remember its database ID.
       setPassageId(data.passage_id);
 
       setStarted(true);
 
-      // KEEP: Your existing reading attempt history feature.
-
+      // Save the reading attempt history.
       try {
         const saveResponse = await fetch(
           `${API_URL}/api/reading-attempts`,
-
           {
             method: "POST",
-
             headers: {
               "Content-Type": "application/json",
             },
-
             body: JSON.stringify({
               student_id: userId,
-
               difficulty,
             }),
-          },
+          }
         );
 
         const saveData = await saveResponse.json();
@@ -338,7 +303,7 @@ function Reading({ onLogout }) {
           throw new Error(
             saveData.message ||
               saveData.error ||
-              "Failed to save reading attempt.",
+              "Failed to save reading attempt."
           );
         }
 
@@ -347,7 +312,7 @@ function Reading({ onLogout }) {
         console.error("Saving attempt error:", saveError);
 
         setError(
-          `Passage loaded, but the attempt was not saved: ${saveError.message}`,
+          `Passage loaded, but the attempt was not saved: ${saveError.message}`
         );
       }
     } catch (err) {
@@ -359,11 +324,141 @@ function Reading({ onLogout }) {
     }
   }
 
+  // Finish reading and load the comprehension quiz.
+  const handleFinishReading = async () => {
+    if (!passageId || !userId) {
+      setError(
+        "The reading passage could not be identified. Please load it again."
+      );
+      return;
+    }
+
+    const currentPassageId = passageId;
+
+    try {
+      setQuizLoading(true);
+      setQuizError("");
+      setError("");
+
+      stopSpeech();
+
+      // IMPORTANT: GET the quiz using the passage ID.
+      const response = await fetch(
+        `${API_URL}/api/reading-passages/${currentPassageId}/quiz`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || data.message || "Unable to load the reading quiz."
+        );
+      }
+
+      // Make sure the backend returned a valid quiz.
+      if (!data.quiz_id) {
+        throw new Error("The server did not return a quiz ID.");
+      }
+
+      if (!Array.isArray(data.questions) || data.questions.length !== 10) {
+        throw new Error("The quiz must contain exactly 10 questions.");
+      }
+
+      // Mark the passage as read after successfully loading the quiz.
+      const markedAsRead = await markCurrentPassageAsRead();
+
+      if (!markedAsRead) return;
+
+      // Save the quiz information.
+      setQuizId(data.quiz_id);
+      setQuizPassageId(currentPassageId);
+      setQuizQuestions(data.questions);
+      setQuizAnswers(Array(10).fill(null));
+      setQuizResult(null);
+      setQuizMode(true);
+      setStarted(false);
+    } catch (err) {
+      console.error("Load reading quiz error:", err);
+
+      setQuizError(err.message || "Unable to load the reading quiz.");
+      setError(err.message || "Unable to load the reading quiz.");
+    } finally {
+      setQuizLoading(false);
+    }
+  };
+
+  // Submit the 10 answers.
+  // The backend checks the answer key and saves the score.
+  const handleSubmitQuiz = async (event) => {
+    event.preventDefault();
+
+    if (quizAnswers.some((answer) => answer === null)) {
+      setQuizError("Please answer all 10 questions before submitting.");
+      return;
+    }
+
+    if (!quizId) {
+      setQuizError("Quiz ID is missing. Please reload the quiz.");
+      return;
+    }
+
+    try {
+      setQuizSubmitting(true);
+      setQuizError("");
+
+      // IMPORTANT: Submit using the quiz ID, not the passage ID.
+      const response = await fetch(
+        `${API_URL}/api/reading-quizzes/${quizId}/attempts`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            student_id: userId,
+            answers: quizAnswers,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || data.message || "Failed to submit your quiz."
+        );
+      }
+
+      setQuizResult(data.attempt);
+    } catch (err) {
+      console.error("Submit quiz error:", err);
+
+      setQuizError(err.message || "Failed to submit your quiz.");
+    } finally {
+      setQuizSubmitting(false);
+    }
+  };
+
+  // Continue after completing the quiz.
+  const handleContinueAfterQuiz = () => {
+    setQuizMode(false);
+    setQuizId(null);
+    setQuizPassageId(null);
+    setQuizQuestions([]);
+    setQuizAnswers([]);
+    setQuizResult(null);
+    setQuizError("");
+    setParagraph("");
+    setPassageId(null);
+    setStarted(false);
+    setError("");
+  };
+
   // Start the student's assigned assessment.
   const handleStartAssessment = async () => {
     if (!userId) {
       setActivityError(
-        "Your student account ID is missing. Please log in again.",
+        "Your student account ID is missing. Please log in again."
       );
       return;
     }
@@ -373,17 +468,20 @@ function Reading({ onLogout }) {
       setActivityError("");
 
       const response = await fetch(
-        `${API_URL}/api/students/${userId}/assessment`,
+        `${API_URL}/api/students/${userId}/assessment`
       );
+
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Unable to load your assessment.");
+        throw new Error(
+          data.message || data.error || "Unable to load your assessment."
+        );
       }
 
       if (!data.assessment) {
         setActivityError(
-          "You don't have an assigned assessment yet. Please choose Practice Reading or contact your teacher.",
+          "You don't have an assigned assessment yet. Please choose Practice Reading or contact your teacher."
         );
         return;
       }
@@ -393,9 +491,11 @@ function Reading({ onLogout }) {
       setShowActivityModal(false);
       setStarted(false);
       setParagraph(data.assessment.paragraph || "");
+
       stopSpeech();
     } catch (err) {
       console.error("Load assessment error:", err);
+
       setActivityError(err.message || "Unable to load your assessment.");
     } finally {
       setLoading(false);
@@ -408,18 +508,26 @@ function Reading({ onLogout }) {
 
     try {
       setFinishingAssessment(true);
+
       const response = await fetch(
         `${API_URL}/api/student-assessments/${assignedAssessment.assignment_id}/finish`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ student_id: userId }),
-        },
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            student_id: userId,
+          }),
+        }
       );
+
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Unable to finish your assessment.");
+        throw new Error(
+          data.message || data.error || "Unable to finish your assessment."
+        );
       }
 
       setAssessmentMode(false);
@@ -429,70 +537,61 @@ function Reading({ onLogout }) {
       setActivityError("");
     } catch (err) {
       console.error("Finish assessment error:", err);
+
       setActivityError(err.message || "Unable to finish your assessment.");
     } finally {
       setFinishingAssessment(false);
     }
   };
 
-  // Save the student's selected teacher
-
+  // Save the student's selected teacher.
   const handleTeacherSelection = async () => {
     if (!selectedTeacher) {
       setTeacherError("Please select a teacher first.");
-
       return;
     }
 
     if (!userId) {
       setTeacherError(
-        "Your account information is missing. Please log in again.",
+        "Your account information is missing. Please log in again."
       );
-
       return;
     }
 
     try {
       setSavingTeacher(true);
-
       setTeacherError("");
 
       const response = await fetch(
         `${API_URL}/api/students/${userId}/teacher`,
-
         {
           method: "PUT",
-
           headers: {
             "Content-Type": "application/json",
           },
-
           body: JSON.stringify({
             teacher_id: selectedTeacher,
           }),
-        },
+        }
       );
 
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(
-          data.message || data.error || "Failed to assign teacher.",
+          data.message || data.error || "Failed to assign teacher."
         );
       }
 
       setShowTeacherModal(false);
-
       setSelectedTeacher("");
-
       setTeacherError("");
-
       setShowActivityModal(true);
     } catch (err) {
       console.error("Teacher selection error:", err);
 
       setTeacherError(
-        err.message || "Something went wrong while saving your teacher.",
+        err.message || "Something went wrong while saving your teacher."
       );
     } finally {
       setSavingTeacher(false);
@@ -511,35 +610,118 @@ function Reading({ onLogout }) {
 
           <div className="reading-brand-text">
             <h1>Reading System</h1>
-
             <p>Medroso-Mendoza National High School</p>
           </div>
         </div>
 
         <button className="logout-button" onClick={onLogout}>
-          <LogOut size={15}> </LogOut> Logout
+          <LogOut size={15} /> Logout
         </button>
       </header>
 
       <main className="reading-content">
         <div className="welcome">
           <h2>
-            <BookOpen size={45}></BookOpen> Welcome,{" "}
+            <BookOpen size={45} /> Welcome,{" "}
             {user?.first_name || user?.name || "Student"}!
           </h2>
 
           <p>Practice your reading by choosing a difficulty level.</p>
         </div>
 
-        {assessmentMode ? (
+        {quizMode ? (
+          <div className="reading-card reading-quiz-card">
+            <div className="reading-title">
+              <span>Reading Comprehension</span>
+              <h2>10-Question Quiz</h2>
+            </div>
+
+            {quizResult ? (
+              <div className="reading-quiz-result">
+                <h2>Your Score</h2>
+
+                <strong>
+                  {quizResult.score} / {quizResult.total_questions}
+                </strong>
+
+                <p>You have completed the reading quiz.</p>
+
+                <button
+                  type="button"
+                  className="start-button"
+                  onClick={handleContinueAfterQuiz}
+                >
+                  Continue
+                </button>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSubmitQuiz}
+                className="reading-quiz-form"
+              >
+                {quizQuestions.map((item, index) => (
+                  <div
+                    className="reading-quiz-question"
+                    key={item.question_number || index}
+                  >
+                    <h3>
+                      {index + 1}. {item.question}
+                    </h3>
+
+                    <div className="reading-quiz-options">
+                      {item.options.map((option, optionIndex) => (
+                        <label key={optionIndex}>
+                          <input
+                            type="radio"
+                            name={`reading-question-${index}`}
+                            checked={quizAnswers[index] === optionIndex}
+                            onChange={() =>
+                              setQuizAnswers((current) =>
+                                current.map((answer, answerIndex) =>
+                                  answerIndex === index
+                                    ? optionIndex
+                                    : answer
+                                )
+                              )
+                            }
+                          />
+
+                          <span>{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                {quizError && (
+                  <p className="error-message">{quizError}</p>
+                )}
+
+                <div className="reading-actions">
+                  <button
+                    type="submit"
+                    className="start-button"
+                    disabled={quizSubmitting}
+                  >
+                    {quizSubmitting ? "Submitting..." : "Submit Quiz"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        ) : assessmentMode ? (
           <div className="reading-card assessment-card">
             <div className="reading-title">
               <span>Assessment</span>
-              <h2>{assignedAssessment?.title || "Reading Assessment"}</h2>
+              <h2>
+                {assignedAssessment?.title || "Reading Assessment"}
+              </h2>
             </div>
+
             <div className="paragraph assessment-paragraph">
               {assignedAssessment?.paragraph}
             </div>
+
             <div className="reading-actions">
               <button
                 className="start-button"
@@ -553,10 +735,8 @@ function Reading({ onLogout }) {
         ) : !started ? (
           <div className="reading-card">
             <h2>
-              {" "}
               <div className="circle-icon-reading">
-                {" "}
-                <Settings></Settings>{" "}
+                <Settings />
               </div>{" "}
               Choose Difficulty
             </h2>
@@ -564,9 +744,7 @@ function Reading({ onLogout }) {
             <div className="difficulty-buttons">
               {[
                 { level: "Easy", icon: <SignalLow size={18} /> },
-
                 { level: "Medium", icon: <SignalMedium size={18} /> },
-
                 { level: "Hard", icon: <SignalHigh size={18} /> },
               ].map(({ level, icon }) => (
                 <button
@@ -594,15 +772,13 @@ function Reading({ onLogout }) {
               disabled={loading || showTeacherModal}
             >
               {loading ? "Generating..." : "Start Reading"}
-
-              <ArrowRight></ArrowRight>
+              <ArrowRight />
             </button>
           </div>
         ) : (
           <div className="reading-card">
             <div className="reading-title">
               <span>{difficulty}</span>
-
               <h2>Reading Passage</h2>
             </div>
 
@@ -648,19 +824,6 @@ function Reading({ onLogout }) {
             {error && <p className="error-message">{error}</p>}
 
             <div className="reading-actions">
-              <button
-                className="back-button"
-                onClick={() => {
-                  stopSpeech();
-
-                  setError("");
-
-                  setStarted(false);
-                }}
-              >
-                Back
-              </button>
-
               {speaking ? (
                 <button className="read-button" onClick={stopSpeech}>
                   ⏹ Stop
@@ -673,18 +836,17 @@ function Reading({ onLogout }) {
 
               <button
                 className="start-button"
-                onClick={startReading}
-                disabled={loading}
+                onClick={handleFinishReading}
+                disabled={quizLoading || loading}
               >
-                {loading ? "Generating..." : "New Passage"}
+                {quizLoading ? "Preparing Quiz..." : "Finish Reading"}
               </button>
             </div>
           </div>
         )}
       </main>
 
-      {/* Teacher assignment modal */}
-
+      {/* Activity selection modal */}
       {showActivityModal && !showTeacherModal && (
         <div className="teacher-modal-overlay">
           <div
@@ -693,10 +855,15 @@ function Reading({ onLogout }) {
             aria-modal="true"
           >
             <h2>Choose Your Activity</h2>
-            <p>Would you like to practice reading or take your assessment?</p>
+
+            <p>
+              Would you like to practice reading or take your assessment?
+            </p>
+
             {activityError && (
               <p className="teacher-modal-error">{activityError}</p>
             )}
+
             <button
               type="button"
               onClick={() => {
@@ -707,6 +874,7 @@ function Reading({ onLogout }) {
             >
               Practice Reading
             </button>
+
             <button
               type="button"
               onClick={handleStartAssessment}
@@ -718,6 +886,7 @@ function Reading({ onLogout }) {
         </div>
       )}
 
+      {/* Teacher assignment modal */}
       {showTeacherModal && (
         <div className="teacher-modal-overlay">
           <div
@@ -729,8 +898,8 @@ function Reading({ onLogout }) {
             <h2 id="teacher-modal-title">Select Your Teacher</h2>
 
             <p>
-              You don't have an assigned teacher yet. Please select your teacher
-              to continue.
+              You don't have an assigned teacher yet. Please select your
+              teacher to continue.
             </p>
 
             <select
@@ -741,7 +910,10 @@ function Reading({ onLogout }) {
               <option value="">-- Choose a teacher --</option>
 
               {teachers.map((teacher) => (
-                <option key={teacher.user_id} value={teacher.user_id}>
+                <option
+                  key={teacher.user_id}
+                  value={teacher.user_id}
+                >
                   {teacher.full_name}
                 </option>
               ))}

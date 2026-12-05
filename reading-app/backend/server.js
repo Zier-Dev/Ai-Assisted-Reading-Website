@@ -24,10 +24,69 @@ app.use((req, res, next) => {
 app.use(cors());
 app.use(express.json());
 
+// =====================================================
+// HELPER FUNCTIONS
+// =====================================================
+
+const isValidId = (id) => Number.isInteger(id) && id > 0;
+
+const normalizeText = (text) =>
+  String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const getFirstSentence = (text) => {
+  const match = String(text || "").match(/^.*?[.!?](?:\s|$)/);
+  return (match ? match[0] : String(text || ""))
+    .trim()
+    .toLowerCase();
+};
+
+// Parse JSON returned by the AI, including possible code fences.
+const parseAIJson = (content) => {
+  if (typeof content !== "string") {
+    throw new Error("The AI returned an empty response.");
+  }
+
+  let cleaned = content.trim();
+
+  cleaned = cleaned
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+
+  if (firstBrace === -1 || lastBrace === -1) {
+    throw new Error("The AI did not return valid JSON.");
+  }
+
+  return JSON.parse(cleaned.substring(firstBrace, lastBrace + 1));
+};
+
+// Keep the answer key hidden when sending quiz questions to students.
+const hideQuizAnswers = (questions) => {
+  return questions.map((question, index) => ({
+    question: question.question,
+    options: question.options,
+    question_number: index + 1,
+  }));
+};
+
+// =====================================================
+// USERS
+// =====================================================
+
 // GET ALL USERS
 app.get("/api/users", async (req, res) => {
   try {
-    const result = await pool.query("SELECT * FROM users ORDER BY user_id");
+    const result = await pool.query(
+      "SELECT * FROM users ORDER BY user_id"
+    );
+
     res.json(result.rows);
   } catch (error) {
     console.error("Get users error:", error);
@@ -54,7 +113,10 @@ app.post("/api/login", async (req, res) => {
     let isPasswordValid = false;
 
     try {
-      isPasswordValid = await bcrypt.compare(password, userData.password);
+      isPasswordValid = await bcrypt.compare(
+        password,
+        userData.password
+      );
     } catch {
       isPasswordValid = userData.password === password;
     }
@@ -163,6 +225,10 @@ app.delete("/api/users/:id", async (req, res) => {
   }
 });
 
+// =====================================================
+// TEACHERS AND STUDENT ASSIGNMENT
+// =====================================================
+
 // GET ALL TEACHERS
 app.get("/api/teachers", async (req, res) => {
   try {
@@ -188,7 +254,7 @@ app.get("/api/students/:id/teacher", async (req, res) => {
   try {
     const studentId = Number(req.params.id);
 
-    if (!Number.isInteger(studentId) || studentId <= 0) {
+    if (!isValidId(studentId)) {
       return res.status(400).json({
         message: "Invalid student ID.",
       });
@@ -224,12 +290,7 @@ app.put("/api/students/:id/teacher", async (req, res) => {
     const studentId = Number(req.params.id);
     const teacherId = Number(req.body.teacher_id);
 
-    if (
-      !Number.isInteger(studentId) ||
-      studentId <= 0 ||
-      !Number.isInteger(teacherId) ||
-      teacherId <= 0
-    ) {
+    if (!isValidId(studentId) || !isValidId(teacherId)) {
       return res.status(400).json({
         message: "Invalid student or teacher ID.",
       });
@@ -280,7 +341,10 @@ app.put("/api/students/:id/teacher", async (req, res) => {
   }
 });
 
-// GENERATE READING PASSAGE
+// =====================================================
+// GENERATE OR RETRIEVE READING PASSAGE
+// =====================================================
+
 app.post("/api/generate-reading", async (req, res) => {
   const { difficulty, student_id } = req.body;
   const studentId = Number(student_id);
@@ -294,7 +358,7 @@ app.post("/api/generate-reading", async (req, res) => {
       });
     }
 
-    if (!Number.isInteger(studentId) || studentId <= 0) {
+    if (!isValidId(studentId)) {
       return res.status(400).json({
         error: "A valid student ID is required. Please log in again.",
       });
@@ -354,14 +418,6 @@ app.post("/api/generate-reading", async (req, res) => {
           )
           .join("\n\n")
       : "There are currently no passages in the database.";
-
-    const getFirstSentence = (text) => {
-      const match = text.match(/^.*?[.!?](?:\s|$)/);
-      return (match ? match[0] : text).trim().toLowerCase();
-    };
-
-    const normalizeText = (text) =>
-      text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
     let paragraph = "";
     let accepted = false;
@@ -498,18 +554,352 @@ STRICT RULES:
   }
 });
 
-// MARK A PASSAGE AS READ BY A STUDENT
+// =====================================================
+// QUIZ FEATURE
+// =====================================================
+
+// GET OR GENERATE THE QUIZ FOR A READING PASSAGE
+// One quiz is stored per passage.
+app.get("/api/reading-passages/:passageId/quiz", async (req, res) => {
+  const passageId = Number(req.params.passageId);
+
+  if (!isValidId(passageId)) {
+    return res.status(400).json({
+      message: "Invalid passage ID.",
+    });
+  }
+
+  try {
+    const passageResult = await pool.query(
+      `SELECT passage_id, difficulty, paragraph
+       FROM reading_passages
+       WHERE passage_id = $1`,
+      [passageId]
+    );
+
+    if (passageResult.rowCount === 0) {
+      return res.status(404).json({
+        message: "Reading passage not found.",
+      });
+    }
+
+    // Return the saved quiz if one already exists.
+    const existingQuiz = await pool.query(
+      `SELECT quiz_id, questions
+       FROM reading_quizzes
+       WHERE passage_id = $1`,
+      [passageId]
+    );
+
+    if (existingQuiz.rowCount > 0) {
+      return res.json({
+        success: true,
+        quiz_id: existingQuiz.rows[0].quiz_id,
+        passage_id: passageId,
+        questions: hideQuizAnswers(existingQuiz.rows[0].questions),
+      });
+    }
+
+    const passage = passageResult.rows[0];
+
+    const prompt = `
+Create exactly 10 multiple-choice reading comprehension questions
+based ONLY on the following reading passage.
+
+DIFFICULTY: ${passage.difficulty}
+
+PASSAGE:
+${passage.paragraph}
+
+RULES:
+- Create exactly 10 questions.
+- Each question must have exactly 4 answer options.
+- Each question must have only one correct answer.
+- Questions must test understanding of the passage.
+- Do not ask questions about information that is not in the passage.
+- Avoid duplicate or nearly identical questions.
+- Use clear language appropriate for the passage difficulty.
+- Distribute correct answer positions across the four options.
+- Return valid JSON only.
+- Do not include Markdown or code fences.
+
+Use this exact JSON structure:
+{
+  "questions": [
+    {
+      "question": "Question text",
+      "options": ["Option A", "Option B", "Option C", "Option D"],
+      "correctAnswer": 0
+    }
+  ]
+}
+
+The correctAnswer must be the zero-based index of the correct option.
+`;
+
+    const aiResponse = await groq.chat.completions.create({
+      model: "openai/gpt-oss-120b",
+      messages: [{ role: "user", content: prompt }],
+      reasoning_effort: "low",
+      max_completion_tokens: 2500,
+      temperature: 0.5,
+    });
+
+    const content = aiResponse.choices?.[0]?.message?.content || "";
+    const parsed = parseAIJson(content);
+
+    const questions = parsed.questions;
+
+    if (!Array.isArray(questions) || questions.length !== 10) {
+      throw new Error("The generated quiz must contain exactly 10 questions.");
+    }
+
+    const validQuestions = questions.every((question) => {
+      return (
+        typeof question.question === "string" &&
+        question.question.trim().length > 0 &&
+        Array.isArray(question.options) &&
+        question.options.length === 4 &&
+        question.options.every(
+          (option) =>
+            typeof option === "string" && option.trim().length > 0
+        ) &&
+        Number.isInteger(question.correctAnswer) &&
+        question.correctAnswer >= 0 &&
+        question.correctAnswer <= 3
+      );
+    });
+
+    if (!validQuestions) {
+      throw new Error("The AI generated an invalid quiz format.");
+    }
+
+    // Save the quiz. The unique passage_id prevents duplicate quizzes.
+    const savedQuiz = await pool.query(
+      `INSERT INTO reading_quizzes (passage_id, questions)
+       VALUES ($1, $2::jsonb)
+       ON CONFLICT (passage_id)
+       DO UPDATE SET passage_id = EXCLUDED.passage_id
+       RETURNING quiz_id, questions`,
+      [passageId, JSON.stringify(questions)]
+    );
+
+    const quiz = savedQuiz.rows[0];
+
+    res.status(201).json({
+      success: true,
+      quiz_id: quiz.quiz_id,
+      passage_id: passageId,
+      questions: hideQuizAnswers(quiz.questions),
+    });
+  } catch (error) {
+    console.error("Generate reading quiz error:", error);
+    res.status(500).json({
+      message: error.message || "Failed to generate reading quiz.",
+    });
+  }
+});
+
+// SUBMIT A STUDENT'S QUIZ ANSWERS
+// The server calculates the score. The browser cannot submit its own score.
+app.post("/api/reading-quizzes/:quizId/attempts", async (req, res) => {
+  const quizId = Number(req.params.quizId);
+  const studentId = Number(req.body.student_id);
+  const answers = req.body.answers;
+
+  if (!isValidId(quizId) || !isValidId(studentId)) {
+    return res.status(400).json({
+      message: "Invalid quiz ID or student ID.",
+    });
+  }
+
+  if (
+    !Array.isArray(answers) ||
+    answers.length !== 10 ||
+    !answers.every(
+      (answer) => Number.isInteger(answer) && answer >= 0 && answer <= 3
+    )
+  ) {
+    return res.status(400).json({
+      message: "Please submit exactly 10 valid answers.",
+    });
+  }
+
+  try {
+    const studentResult = await pool.query(
+      `SELECT user_id
+       FROM users
+       WHERE user_id = $1 AND role = 'Student'`,
+      [studentId]
+    );
+
+    if (studentResult.rowCount === 0) {
+      return res.status(404).json({
+        message: "Student not found.",
+      });
+    }
+
+    const quizResult = await pool.query(
+      `SELECT quiz_id, questions
+       FROM reading_quizzes
+       WHERE quiz_id = $1`,
+      [quizId]
+    );
+
+    if (quizResult.rowCount === 0) {
+      return res.status(404).json({
+        message: "Quiz not found.",
+      });
+    }
+
+    const questions = quizResult.rows[0].questions;
+
+    if (!Array.isArray(questions) || questions.length !== 10) {
+      return res.status(500).json({
+        message: "The saved quiz is invalid.",
+      });
+    }
+
+    let score = 0;
+
+    questions.forEach((question, index) => {
+      if (answers[index] === question.correctAnswer) {
+        score++;
+      }
+    });
+
+    const result = await pool.query(
+      `INSERT INTO reading_quiz_attempts
+        (student_id, quiz_id, answers, score, total_questions)
+       VALUES ($1, $2, $3::jsonb, $4, 10)
+       RETURNING attempt_id, student_id, quiz_id,
+                 answers, score, total_questions, created_at`,
+      [studentId, quizId, JSON.stringify(answers), score]
+    );
+
+    res.status(201).json({
+      success: true,
+      message: "Quiz submitted successfully.",
+      attempt: result.rows[0],
+      score,
+      total_questions: 10,
+    });
+  } catch (error) {
+    console.error("Submit quiz error:", error);
+    res.status(500).json({
+      message: "Failed to submit quiz.",
+    });
+  }
+});
+
+// GET A STUDENT'S QUIZ ATTEMPTS
+app.get("/api/students/:studentId/quiz-attempts", async (req, res) => {
+  const studentId = Number(req.params.studentId);
+
+  if (!isValidId(studentId)) {
+    return res.status(400).json({
+      message: "Invalid student ID.",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT
+         qa.attempt_id,
+         qa.student_id,
+         qa.quiz_id,
+         qa.score,
+         qa.total_questions,
+         qa.created_at,
+         rq.passage_id,
+         rp.difficulty,
+         rp.paragraph
+       FROM reading_quiz_attempts qa
+       JOIN reading_quizzes rq ON rq.quiz_id = qa.quiz_id
+       JOIN reading_passages rp ON rp.passage_id = rq.passage_id
+       WHERE qa.student_id = $1
+       ORDER BY qa.created_at DESC`,
+      [studentId]
+    );
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Get student quiz attempts error:", error);
+    res.status(500).json({
+      message: "Failed to load quiz attempts.",
+    });
+  }
+});
+
+// GET QUIZ ATTEMPTS FOR A STUDENT UNDER A PARTICULAR TEACHER
+app.get(
+  "/api/teachers/:teacherId/students/:studentId/quiz-attempts",
+  async (req, res) => {
+    const teacherId = Number(req.params.teacherId);
+    const studentId = Number(req.params.studentId);
+
+    if (!isValidId(teacherId) || !isValidId(studentId)) {
+      return res.status(400).json({
+        message: "Invalid teacher or student ID.",
+      });
+    }
+
+    try {
+      const student = await pool.query(
+        `SELECT user_id
+         FROM users
+         WHERE user_id = $1
+           AND teacher_id = $2
+           AND role = 'Student'`,
+        [studentId, teacherId]
+      );
+
+      if (student.rowCount === 0) {
+        return res.status(404).json({
+          message: "Student not found under this teacher.",
+        });
+      }
+
+      const result = await pool.query(
+        `SELECT
+           qa.attempt_id,
+           qa.quiz_id,
+           qa.score,
+           qa.total_questions,
+           qa.answers,
+           qa.created_at,
+           rq.passage_id,
+           rq.questions,
+           rp.difficulty,
+           rp.paragraph
+         FROM reading_quiz_attempts qa
+         JOIN reading_quizzes rq ON rq.quiz_id = qa.quiz_id
+         JOIN reading_passages rp ON rp.passage_id = rq.passage_id
+         WHERE qa.student_id = $1
+         ORDER BY qa.created_at DESC`,
+        [studentId]
+      );
+
+      res.json(result.rows);
+    } catch (error) {
+      console.error("Get teacher student quiz attempts error:", error);
+      res.status(500).json({
+        message: "Failed to load student quiz attempts.",
+      });
+    }
+  }
+);
+
+// =====================================================
+// MARK A PASSAGE AS READ
+// =====================================================
+
 app.post("/api/reading-passages/:passageId/read", async (req, res) => {
   const passageId = Number(req.params.passageId);
   const studentId = Number(req.body.student_id);
 
   try {
-    if (
-      !Number.isInteger(passageId) ||
-      passageId <= 0 ||
-      !Number.isInteger(studentId) ||
-      studentId <= 0
-    ) {
+    if (!isValidId(passageId) || !isValidId(studentId)) {
       return res.status(400).json({
         error: "A valid student ID and passage ID are required.",
       });
@@ -556,12 +946,16 @@ app.post("/api/reading-passages/:passageId/read", async (req, res) => {
   }
 });
 
+// =====================================================
+// TEACHER STUDENTS AND READING HISTORY
+// =====================================================
+
 // GET A TEACHER'S ASSIGNED STUDENTS AND READING HISTORY
 app.get("/api/teachers/:id/students", async (req, res) => {
   try {
     const teacherId = Number(req.params.id);
 
-    if (!Number.isInteger(teacherId) || teacherId <= 0) {
+    if (!isValidId(teacherId)) {
       return res.status(400).json({
         message: "Invalid teacher ID.",
       });
@@ -569,26 +963,47 @@ app.get("/api/teachers/:id/students", async (req, res) => {
 
     const result = await pool.query(
       `SELECT
-          u.user_id,
-          u.full_name,
-          u.section,
-          COALESCE(
-            (
-              SELECT json_agg(
-                json_build_object(
-                  'id', ra.attempt_id,
-                  'date', TO_CHAR(ra.created_at, 'YYYY-MM-DD'),
-                  'time', TO_CHAR(ra.created_at, 'HH12:MI AM'),
-                  'difficulty', ra.difficulty,
-                  'status', 'Completed'
-                )
-                ORDER BY ra.created_at DESC
-              )
-              FROM reading_attempts ra
-              WHERE ra.student_id = u.user_id
-            ),
-            '[]'::json
-          ) AS history
+         u.user_id,
+         u.full_name,
+         u.section,
+         COALESCE(
+           (
+             SELECT json_agg(
+               json_build_object(
+                 'id', ra.attempt_id,
+                 'date', TO_CHAR(ra.created_at, 'YYYY-MM-DD'),
+                 'time', TO_CHAR(ra.created_at, 'HH12:MI AM'),
+                 'difficulty', ra.difficulty,
+                 'status', 'Completed'
+               )
+               ORDER BY ra.created_at DESC
+             )
+             FROM reading_attempts ra
+             WHERE ra.student_id = u.user_id
+           ),
+           '[]'::json
+         ) AS history,
+         COALESCE(
+           (
+             SELECT json_agg(
+               json_build_object(
+                 'attempt_id', qa.attempt_id,
+                 'quiz_id', qa.quiz_id,
+                 'passage_id', rq.passage_id,
+                 'difficulty', rp.difficulty,
+                 'score', qa.score,
+                 'total_questions', qa.total_questions,
+                 'created_at', qa.created_at
+               )
+               ORDER BY qa.created_at DESC
+             )
+             FROM reading_quiz_attempts qa
+             JOIN reading_quizzes rq ON rq.quiz_id = qa.quiz_id
+             JOIN reading_passages rp ON rp.passage_id = rq.passage_id
+             WHERE qa.student_id = u.user_id
+           ),
+           '[]'::json
+         ) AS quiz_history
        FROM users u
        WHERE u.role = $1
          AND u.teacher_id = $2
@@ -612,8 +1027,7 @@ app.post("/api/reading-attempts", async (req, res) => {
     const studentId = Number(student_id);
 
     if (
-      !Number.isInteger(studentId) ||
-      studentId <= 0 ||
+      !isValidId(studentId) ||
       !["Easy", "Medium", "Hard"].includes(difficulty)
     ) {
       return res.status(400).json({
@@ -653,34 +1067,53 @@ app.post("/api/reading-attempts", async (req, res) => {
   }
 });
 
-// DELETE ALL READING HISTORY OF ONE STUDENT
+// DELETE ALL READING HISTORY AND QUIZ ATTEMPTS OF ONE STUDENT
 app.delete("/api/students/:studentId/reading-attempts", async (req, res) => {
+  const studentId = Number(req.params.studentId);
+
+  if (!isValidId(studentId)) {
+    return res.status(400).json({
+      message: "Invalid student ID.",
+    });
+  }
+
+  const client = await pool.connect();
+
   try {
-    const studentId = Number(req.params.studentId);
+    await client.query("BEGIN");
 
-    if (!Number.isInteger(studentId) || studentId <= 0) {
-      return res.status(400).json({
-        message: "Invalid student ID.",
-      });
-    }
+    const quizResult = await client.query(
+      `DELETE FROM reading_quiz_attempts
+       WHERE student_id = $1
+       RETURNING attempt_id`,
+      [studentId]
+    );
 
-    const result = await pool.query(
+    const readingResult = await client.query(
       `DELETE FROM reading_attempts
        WHERE student_id = $1
        RETURNING attempt_id`,
       [studentId]
     );
 
+    await client.query("COMMIT");
+
     res.json({
       success: true,
-      message: "All reading history deleted successfully.",
-      deletedCount: result.rowCount,
+      message: "All reading and quiz history deleted successfully.",
+      deletedReadingCount: readingResult.rowCount,
+      deletedQuizCount: quizResult.rowCount,
+      deletedCount: readingResult.rowCount + quizResult.rowCount,
     });
   } catch (error) {
+    await client.query("ROLLBACK");
     console.error("Delete all reading history error:", error);
+
     res.status(500).json({
       message: "Failed to delete reading history.",
     });
+  } finally {
+    client.release();
   }
 });
 
@@ -692,12 +1125,7 @@ app.delete(
       const teacherId = Number(req.params.teacherId);
       const studentId = Number(req.params.studentId);
 
-      if (
-        !Number.isInteger(teacherId) ||
-        teacherId <= 0 ||
-        !Number.isInteger(studentId) ||
-        studentId <= 0
-      ) {
+      if (!isValidId(teacherId) || !isValidId(studentId)) {
         return res.status(400).json({
           message: "Invalid teacher ID or student ID.",
         });
@@ -732,10 +1160,20 @@ app.delete(
   }
 );
 
+// =====================================================
+// TEACHER SECTION
+// =====================================================
+
 // GET A TEACHER'S SECTION
 app.get("/api/teachers/:id/section", async (req, res) => {
   try {
     const teacherId = Number(req.params.id);
+
+    if (!isValidId(teacherId)) {
+      return res.status(400).json({
+        message: "Invalid teacher ID.",
+      });
+    }
 
     const result = await pool.query(
       `SELECT section
@@ -764,9 +1202,10 @@ app.get("/api/teachers/:id/section", async (req, res) => {
 // SAVE OR UPDATE A TEACHER'S SECTION
 app.put("/api/teachers/:id/section", async (req, res) => {
   const teacherId = Number(req.params.id);
-  const section = req.body.section?.trim();
+  const section =
+    typeof req.body.section === "string" ? req.body.section.trim() : "";
 
-  if (!Number.isInteger(teacherId) || teacherId <= 0) {
+  if (!isValidId(teacherId)) {
     return res.status(400).json({
       message: "Invalid teacher ID.",
     });
@@ -822,15 +1261,16 @@ app.put("/api/teachers/:id/section", async (req, res) => {
   }
 });
 
-// =========================
-// ASSESSMENT API
-// =========================
+// =====================================================
+// TEACHER-CREATED ASSESSMENTS
+// These are separate from AI reading passage quizzes.
+// =====================================================
 
 // GET ALL ASSESSMENTS CREATED BY A TEACHER
 app.get("/api/teachers/:teacherId/assessments", async (req, res) => {
   const teacherId = Number(req.params.teacherId);
 
-  if (!Number.isInteger(teacherId) || teacherId <= 0) {
+  if (!isValidId(teacherId)) {
     return res.status(400).json({
       message: "Invalid teacher ID.",
     });
@@ -875,7 +1315,7 @@ app.post("/api/teachers/:teacherId/assessments", async (req, res) => {
       ? req.body.paragraph.trim()
       : "";
 
-  if (!Number.isInteger(teacherId) || teacherId <= 0) {
+  if (!isValidId(teacherId)) {
     return res.status(400).json({
       message: "Invalid teacher ID.",
     });
@@ -921,6 +1361,110 @@ app.post("/api/teachers/:teacherId/assessments", async (req, res) => {
   }
 });
 
+// EDIT A TEACHER-CREATED ASSESSMENT
+app.put(
+  "/api/teachers/:teacherId/assessments/:assessmentId",
+  async (req, res) => {
+    const teacherId = Number(req.params.teacherId);
+    const assessmentId = Number(req.params.assessmentId);
+
+    const title =
+      typeof req.body.title === "string" ? req.body.title.trim() : "";
+
+    const paragraph =
+      typeof req.body.paragraph === "string"
+        ? req.body.paragraph.trim()
+        : "";
+
+    if (!isValidId(teacherId) || !isValidId(assessmentId)) {
+      return res.status(400).json({
+        message: "Invalid teacher or assessment ID.",
+      });
+    }
+
+    if (!title || !paragraph) {
+      return res.status(400).json({
+        message: "Title and paragraph are required.",
+      });
+    }
+
+    if (title.length > 255) {
+      return res.status(400).json({
+        message: "Title must be 255 characters or fewer.",
+      });
+    }
+
+    try {
+      const result = await pool.query(
+        `UPDATE assessments
+         SET title = $1,
+             paragraph = $2
+         WHERE assessment_id = $3
+           AND teacher_id = $4
+         RETURNING assessment_id, teacher_id, title, paragraph, created_at`,
+        [title, paragraph, assessmentId, teacherId]
+      );
+
+      if (result.rowCount === 0) {
+        return res.status(404).json({
+          message: "Assessment not found for this teacher.",
+        });
+      }
+
+      res.json({
+        message: "Assessment updated successfully.",
+        assessment: result.rows[0],
+      });
+    } catch (error) {
+      console.error("Edit assessment error:", error);
+      res.status(500).json({
+        message: "Failed to update assessment.",
+      });
+    }
+  }
+);
+
+// DELETE A TEACHER-CREATED ASSESSMENT
+app.delete(
+  "/api/teachers/:teacherId/assessments/:assessmentId",
+  async (req, res) => {
+    const teacherId = Number(req.params.teacherId);
+    const assessmentId = Number(req.params.assessmentId);
+
+    if (!isValidId(teacherId) || !isValidId(assessmentId)) {
+      return res.status(400).json({
+        message: "Invalid teacher or assessment ID.",
+      });
+    }
+
+    try {
+      const result = await pool.query(
+        `DELETE FROM assessments
+         WHERE assessment_id = $1
+           AND teacher_id = $2
+         RETURNING assessment_id`,
+        [assessmentId, teacherId]
+      );
+
+      if (result.rowCount === 0) {
+        return res.status(404).json({
+          message: "Assessment not found for this teacher.",
+        });
+      }
+
+      res.json({
+        message: "Assessment deleted successfully.",
+        assessment_id: assessmentId,
+      });
+    } catch (error) {
+      console.error("Delete assessment error:", error);
+      res.status(500).json({
+        message: "Failed to delete assessment.",
+      });
+    }
+  }
+);
+
 // ASSIGN AN ASSESSMENT TO A STUDENT
 // A NEW ASSIGNMENT REPLACES THE PREVIOUS ACTIVE ONE.
 app.post("/api/students/:studentId/assessments", async (req, res) => {
@@ -929,9 +1473,7 @@ app.post("/api/students/:studentId/assessments", async (req, res) => {
   const assessmentId = Number(req.body.assessment_id);
 
   if (
-    ![studentId, teacherId, assessmentId].every(
-      (value) => Number.isInteger(value) && value > 0
-    )
+    ![studentId, teacherId, assessmentId].every(isValidId)
   ) {
     return res.status(400).json({
       message: "Invalid student, teacher, or assessment ID.",
@@ -986,7 +1528,8 @@ app.post("/api/students/:studentId/assessments", async (req, res) => {
       `INSERT INTO student_assessments
          (student_id, assessment_id, status)
        VALUES ($1, $2, 'Assigned')
-       RETURNING assignment_id, student_id, assessment_id, assigned_at, status`,
+       RETURNING assignment_id, student_id, assessment_id,
+                 assigned_at, status`,
       [studentId, assessmentId]
     );
 
@@ -1011,7 +1554,7 @@ app.post("/api/students/:studentId/assessments", async (req, res) => {
 app.get("/api/students/:studentId/assessment", async (req, res) => {
   const studentId = Number(req.params.studentId);
 
-  if (!Number.isInteger(studentId) || studentId <= 0) {
+  if (!isValidId(studentId)) {
     return res.status(400).json({
       message: "Invalid student ID.",
     });
@@ -1063,11 +1606,7 @@ app.post("/api/student-assessments/:assignmentId/finish", async (req, res) => {
   const assignmentId = Number(req.params.assignmentId);
   const studentId = Number(req.body.student_id);
 
-  if (
-    ![assignmentId, studentId].every(
-      (value) => Number.isInteger(value) && value > 0
-    )
-  ) {
+  if (!isValidId(assignmentId) || !isValidId(studentId)) {
     return res.status(400).json({
       message: "Invalid assignment or student ID.",
     });
@@ -1103,40 +1642,10 @@ app.post("/api/student-assessments/:assignmentId/finish", async (req, res) => {
   }
 });
 
-// DELETE ALL READING HISTORY OF ONE STUDENT
-app.delete("/api/students/:studentId/reading-attempts", async (req, res) => {
-  try {
-    const studentId = Number(req.params.studentId);
+// =====================================================
+// START SERVER
+// =====================================================
 
-    if (!Number.isInteger(studentId) || studentId <= 0) {
-      return res.status(400).json({
-        message: "Invalid student ID.",
-      });
-    }
-
-    const result = await pool.query(
-      `DELETE FROM reading_attempts
-       WHERE student_id = $1
-       RETURNING attempt_id`,
-      [studentId]
-    );
-
-    res.json({
-      success: true,
-      message: "All reading history deleted successfully.",
-      deletedCount: result.rowCount,
-    });
-
-  } catch (error) {
-    console.error("Delete all reading history error:", error);
-
-    res.status(500).json({
-      message: "Failed to delete reading history.",
-    });
-  }
-});
-
-// START SERVER AFTER ALL ROUTES HAVE BEEN REGISTERED
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
