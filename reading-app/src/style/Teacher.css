@@ -22,53 +22,6 @@
     background-attachment: fixed;
 }
 
-/* ================================
-   HEADER
-================================ */
-
-.teacher-header {
-  background: #ffffff;
-  color: #17365d;
-  padding: 18px 40px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-  box-shadow: 0 2px 8px rgba(20, 60, 110, 0.05);
-}
-
-.teacher-header h1 {
-  margin: 0;
-  font-size: 25px;
-  font-weight: 700;
-  color: #123c76;
-}
-
-.teacher-header p {
-  margin: 6px 0 0;
-  font-size: 14px;
-  color: #6b7f9d;
-}
-
-.teacher-logout {
-  background: #e63946;
-  color: white;
-  border: none;
-  padding: 11px 20px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  transition: background 0.2s, transform 0.2s;
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
-
-.teacher-logout:hover {
-  background: #c92332;
-  transform: translateY(-1px);
-}
 
 /* ================================
    MAIN CONTENT

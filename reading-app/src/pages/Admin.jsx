@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import "../style/Admin.css";
+import Header from "../components/Header";
 
 import {
  BookOpenCheck,
@@ -209,22 +210,13 @@ const filteredUsers = users.filter((user) => {
 
 
   return (
+     <>
+    <Header
+      title="Admin Dashboard"
+      onLogout={onLogout}
+    />
+
     <div className="admin-dashboard">
-      {/* ================= HEADER ================= */}
-
-      <header className="header">
-         <img src="/src/assets/School_Logo_cropped.png" alt="School Logo" className="school-logo-admin" />
-
-        <div className = "header_word"><h1>Medroso-Mendoza National High School</h1>
-              <h4>Reading App</h4>
-         </div>
-
-         <button onClick={onLogout} className="logout-btn">
-          <LogOut size ={15}> </LogOut> Logout
-        </button>
-      </header>
-
-
       <div className="dashboard-header">
         <div className="header-left">
 
@@ -515,6 +507,7 @@ const filteredUsers = users.filter((user) => {
         </div>
       </ModalView1>
     </div>
+     </>
   );
 };
 

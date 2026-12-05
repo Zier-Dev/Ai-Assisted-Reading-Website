@@ -423,31 +423,53 @@ app.post("/api/generate-reading", async (req, res) => {
     let accepted = false;
 
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const prompt = `
-Write ONE original English reading passage for a high school student.
+     const prompt = `
+Generate ONE reading passage for a student based on the selected difficulty level.
 
-REQUIRED DIFFICULTY: ${difficulty}
-LENGTH: 80 to 120 words.
+DIFFICULTY LEVEL GUIDELINES:
 
-The following passages are the complete existing passage collection in the database.
-READ ALL OF THEM before writing. Your new passage must have a DIFFERENT main topic,
-situation, setting, characters, and events. Do not rewrite, paraphrase, imitate,
-or continue any of these passages.
+EASY - ELEMENTARY LEVEL (Grades 1-6)
+- Write for young elementary school children.
+- Use very simple, familiar words that children understand.
+- Use short and easy sentences.
+- Explain ideas clearly and directly.
+- Focus on familiar topics such as animals, family, school, friends, nature, food, and everyday activities.
+- Avoid difficult vocabulary, technical terms, complicated ideas, and long sentences.
+- Make the passage enjoyable and easy for a child to read independently.
+- Target reading ability: elementary school level.
 
-EXISTING DATABASE PASSAGES:
-${previousPassagesText}
+MEDIUM - HIGH SCHOOL LEVEL (Grades 7-12)
+- Write for junior and senior high school students.
+- Use age-appropriate vocabulary and moderately complex sentences.
+- Introduce ideas that require some thinking and understanding.
+- Topics may include science, technology, history, environment, society, education, and everyday challenges.
+- Include some unfamiliar words that students can understand through context.
+- Avoid making the passage too simple or excessively academic.
+- Target reading ability: high school level.
 
-STRICT RULES:
-- Choose a main topic that is not already represented in the existing passages.
-- Do not use the same opening sentence or a similar opening structure.
-- Avoid repeating the same common settings, events, and story patterns.
-- Do not default to a town, sunrise, morning, school, children walking, or a new day.
-- Easy: use simple vocabulary and short sentences.
-- Medium: use moderately longer sentences and varied vocabulary.
-- Hard: use longer sentences and more advanced vocabulary, but keep it understandable.
-- Make it suitable for reading aloud.
-- Do not include a title, questions, answers, explanations, bullets, numbering, or dashes.
-- Return only the passage.
+HARD - ADVANCED READING LEVEL
+- Use more advanced vocabulary and varied sentence structures.
+- Include complex ideas, deeper explanations, and more detailed descriptions.
+- Topics may include scientific discoveries, social issues, historical developments, technology, and critical real-world topics.
+- Use challenging words and concepts that require stronger reading comprehension.
+- Make the passage intellectually challenging but still understandable.
+- Target reading ability: advanced high school or early college level.
+
+GENERAL REQUIREMENTS:
+- Generate only ONE complete reading passage.
+- Length: 80-120 words.
+- Do not include a title.
+- Do not include questions or answers.
+- Do not include explanations before or after the passage.
+- Do not use bullet points or numbered lists.
+- Do not include markdown formatting.
+- Make the passage coherent, meaningful, and grammatically correct.
+- Avoid repeating the same opening sentence or topic unnecessarily.
+- Strictly follow the selected difficulty level.
+
+Selected difficulty: ${difficulty}
+
+Return ONLY the reading passage.
 `;
 
       const response = await groq.chat.completions.create({

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 
 import "../style/Reading.css";
 import "../style/ReadingQuiz.css";
+import Header from "../components/Header";
 
 import {
   LogOut,
@@ -600,24 +601,10 @@ function Reading({ onLogout }) {
 
   return (
     <div className="reading-page">
-      <header className="reading-header">
-        <div className="reading-brand">
-          <img
-            src="/src/assets/School_Logo_cropped.png"
-            alt="School Logo"
-            className="school-logo-admin"
-          />
-
-          <div className="reading-brand-text">
-            <h1>Reading System</h1>
-            <p>Medroso-Mendoza National High School</p>
-          </div>
-        </div>
-
-        <button className="logout-button" onClick={onLogout}>
-          <LogOut size={15} /> Logout
-        </button>
-      </header>
+      <Header
+  title="Reading Practice"
+  onLogout={onLogout}
+/>
 
       <main className="reading-content">
         <div className="welcome">

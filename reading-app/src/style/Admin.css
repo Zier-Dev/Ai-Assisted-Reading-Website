@@ -536,24 +536,19 @@ html, body, #root {
   font-weight: bold;
 }
 
-
 .header {
-  width: 100vw;
-  height: 70px;
+  width: 100%;
+  height: 82px;
   background-color: white;
   color: black;
-
   display: flex;
   align-items: center;
-  padding: 0 20px;
+  padding: 0 35px;
   box-sizing: border-box;
-
   position: relative;
-  left: 50%;
-  transform: translateX(-50%);
-
-  margin-top: -20px;
-  margin-bottom: 40px;
+  margin: 0;
+  left: auto;
+  transform: none;
 }
 
 .header h1 {
@@ -565,7 +560,11 @@ html, body, #root {
 .header svg {
   margin-right: 10px;
   color: #0D47A1;
-  
+}
+
+.school-logo-admin {
+  height: 60px !important;
+  width: 60px;
 }
 
 .school-logo-admin {
@@ -605,3 +604,9 @@ html, body, #root {
   color: #7050dc;
 }
 
+.admin-page {
+  min-height: 100vh;
+  width: 100%;
+  background-color: #0D47A1;
+  font-family: Arial, sans-serif;
+}
