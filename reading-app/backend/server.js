@@ -164,8 +164,7 @@ app.get("/api/users", requireAuth, requireRole("Admin"), async (req, res) => {
   }
 });
 
-// REQUIRE LOGIN FOR ALL REMAINING API ROUTES
-app.use("/api", requireAuth);
+
 
 // LOGIN
 app.post("/api/login", async (req, res) => {
@@ -359,6 +358,9 @@ app.post("/api/register", async (req, res) => {
     });
   }
 });
+
+// REQUIRE LOGIN FOR ALL REMAINING API ROUTES
+app.use("/api", requireAuth);
 
 // DELETE USER
 app.delete("/api/users/:id", async (req, res) => {
