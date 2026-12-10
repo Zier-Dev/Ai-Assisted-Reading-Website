@@ -2,77 +2,71 @@ import { useState } from "react";
 import "../style/Login.css";
 import schoolLogo from "../assets/School_Logo_cropped.png";
 
+const API_URL = import.meta.env.VITE_API_URL;
 
-
-function Login({ onGoToRegister }) {
+function Login({ onLogin, onGoToRegister }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  async function handleLogin(event) {
+    event.preventDefault();
+    setError("");
 
-async function handleLogin(event) {
-  event.preventDefault();
-  setError("");
-
-  if (!name || !password || !role) {
-    setError("Please fill in all fields.");
-    return;
-  }
-
-  setLoading(true);
-
-  try {
-    const response = await fetch(`${import.meta.env.VITE_API_URL}/api/login`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        user: name,
-        password: password,
-        role: role,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (response.ok) {
-      sessionStorage.setItem("user", JSON.stringify(data.user));
-
-      if (data.user.role === "Admin") {
-        window.location.href = "/Admin";
-      } else if (data.user.role === "Teacher") {
-        window.location.href = "/Teacher";
-      } else if (data.user.role === "Student") {
-        window.location.href = "/Reading";
-      }
-    } else {
-      setError(data.error || "Login failed");
+    if (!name || !password || !role) {
+      setError("Please fill in all fields.");
+      return;
     }
-  } catch (err) {
-    console.error("Login error:", err);
-    setError("Cannot connect to server.");
-  } finally {
-    setLoading(false);
+
+    setLoading(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/login`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          user: name.trim(),
+          password,
+          role,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Login failed.");
+      }
+
+      // The backend session cookie authenticates the user.
+      // Do not store authentication details in sessionStorage.
+      onLogin(data.user);
+    } catch (err) {
+      console.error("Login error:", err);
+      setError(err.message || "Cannot connect to server.");
+    } finally {
+      setLoading(false);
+    }
   }
-}
 
   return (
     <div className="login-container">
-     
-     
-     <div className="school-header">
-         <img  src={schoolLogo}
-  alt="School Logo"
-  className="school-logo"/>
+      <div className="school-header">
+        <img
+          src={schoolLogo}
+          alt="School Logo"
+          className="school-logo"
+        />
         <h1 className="school-title">
-          Medroso-Mendoza National High School 
+          Medroso-Mendoza National High School
           <span className="subtitle">Reading System</span>
         </h1>
       </div>
-      
+
       <div className="login-box">
         <h1 className="login-word">Welcome Back</h1>
         <h4 className="login-subtitle">Please login to your account</h4>
@@ -80,7 +74,6 @@ async function handleLogin(event) {
         {error && <div className="error-message">{error}</div>}
 
         <form onSubmit={handleLogin}>
-
           <label className="word">Username</label>
           <input
             type="text"
@@ -100,9 +93,9 @@ async function handleLogin(event) {
           />
 
           <label className="word">Roles</label>
-          <select 
-            className="role" 
-            value={role} 
+          <select
+            className="role"
+            value={role}
             onChange={(event) => setRole(event.target.value)}
             disabled={loading}
           >
@@ -110,26 +103,29 @@ async function handleLogin(event) {
             <option value="Admin">Admin</option>
             <option value="Teacher">Teacher</option>
             <option value="Student">Student</option>
-          </select> 
+          </select>
 
-                      <p className="register-link">
-                Don't have an account?{' '}
-                <a href="#" 
-          onClick={(e) => {
-            e.preventDefault();
-            onGoToRegister(); 
-          }}
-                >
-                  Register here
-                </a>
-              </p>
+          <p className="register-link">
+            Don't have an account?{" "}
+            <a
+              href="#"
+              onClick={(event) => {
+                event.preventDefault();
+                onGoToRegister();
+              }}
+            >
+              Register here
+            </a>
+          </p>
 
-          <button type="submit" className="login-button" disabled={loading}>
+          <button
+            type="submit"
+            className="login-button"
+            disabled={loading}
+          >
             {loading ? "Logging in..." : "Login"}
           </button>
-
         </form>
-
       </div>
     </div>
   );

@@ -4,22 +4,21 @@ import "../style/Teacher.css";
 import "../style/TeacherAssessments.css";
 import Header from "../components/Header";
 
-
 function Teacher({ user, onLogout }) {
   const API_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:5000"
   ).replace(/\/$/, "");
 
+  // Always include the secure, HTTP-only session cookie with API requests.
+  const apiFetch = (url, options = {}) =>
+    fetch(url, { ...options, credentials: "include" });
+
   const teacherId = user?.user_id ?? user?.id;
 
   const [search, setSearch] = useState("");
-
   const [selectedStudent, setSelectedStudent] = useState(null);
-
   const [students, setStudents] = useState([]);
-
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState("");
 
   // Assessment management states
@@ -37,25 +36,17 @@ function Teacher({ user, onLogout }) {
   const [assessmentSaving, setAssessmentSaving] = useState(false);
 
   // Section states
-
   const [section, setSection] = useState("");
-
   const [sectionInput, setSectionInput] = useState("");
-
   const [sectionModalOpen, setSectionModalOpen] = useState(false);
-
   const [sectionLoading, setSectionLoading] = useState(true);
-
   const [sectionSaving, setSectionSaving] = useState(false);
-
   const [sectionError, setSectionError] = useState("");
 
   // Fetch the teacher's section.
-
   useEffect(() => {
     if (!teacherId || user?.role !== "Teacher") {
       setSectionLoading(false);
-
       return;
     }
 
@@ -63,13 +54,11 @@ function Teacher({ user, onLogout }) {
 
     async function fetchSection() {
       setSectionLoading(true);
-
       setSectionError("");
 
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_URL}/api/teachers/${teacherId}/section`,
-
           { signal: controller.signal },
         );
 
@@ -78,22 +67,18 @@ function Teacher({ user, onLogout }) {
         }
 
         const data = await response.json();
-
         const savedSection = data.section || "";
 
         setSection(savedSection);
-
         setSectionInput(savedSection);
 
         // Require the teacher to set a section if none exists.
-
         if (!savedSection.trim()) {
           setSectionModalOpen(true);
         }
       } catch (err) {
         if (err.name !== "AbortError") {
           console.error("Error fetching teacher section:", err);
-
           setSectionError(err.message || "Unable to load your section.");
         }
       } finally {
@@ -109,13 +94,10 @@ function Teacher({ user, onLogout }) {
   }, [API_URL, teacherId, user?.role]);
 
   // Fetch only students assigned to this teacher.
-
   useEffect(() => {
     if (!teacherId || user?.role !== "Teacher") {
       setStudents([]);
-
       setLoading(false);
-
       return;
     }
 
@@ -123,13 +105,11 @@ function Teacher({ user, onLogout }) {
 
     async function fetchStudents() {
       setLoading(true);
-
       setError("");
 
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_URL}/api/teachers/${teacherId}/students`,
-
           { signal: controller.signal },
         );
 
@@ -144,68 +124,67 @@ function Teacher({ user, onLogout }) {
         }
 
         const formattedStudents = data.map((student) => {
-  // Existing reading practice history
-  const readingHistory = Array.isArray(student.history)
-    ? student.history
-    : [];
+          // Existing reading practice history
+          const readingHistory = Array.isArray(student.history)
+            ? student.history
+            : [];
 
-  // Quiz scores returned separately by the backend
-  const quizHistory = Array.isArray(student.quiz_history)
-    ? student.quiz_history.map((quiz) => {
-        const createdAt = quiz.created_at
-          ? new Date(quiz.created_at)
-          : null;
+          // Quiz scores returned separately by the backend
+          const quizHistory = Array.isArray(student.quiz_history)
+            ? student.quiz_history.map((quiz) => {
+                const createdAt = quiz.created_at
+                  ? new Date(quiz.created_at)
+                  : null;
 
-        return {
-          id: `quiz-${quiz.attempt_id}`,
-          type: "Quiz",
-          activity: "Reading Comprehension Quiz",
-          score: quiz.score,
-          total_questions: quiz.total_questions || 10,
-          status: "Completed",
-          created_at: quiz.created_at,
-          date: createdAt
-            ? createdAt.toLocaleDateString()
-            : "—",
-          time: createdAt
-            ? createdAt.toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
+                return {
+                  id: `quiz-${quiz.attempt_id}`,
+                  type: "Quiz",
+                  activity: "Reading Comprehension Quiz",
+                  score: quiz.score,
+                  total_questions: quiz.total_questions || 10,
+                  status: "Completed",
+                  created_at: quiz.created_at,
+                  date: createdAt
+                    ? createdAt.toLocaleDateString()
+                    : "—",
+                  time: createdAt
+                    ? createdAt.toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "—",
+                };
               })
-            : "—",
-        };
-      })
-    : [];
+            : [];
 
-  // Combine reading practices and quiz attempts
-  const combinedHistory = [...readingHistory, ...quizHistory];
+          // Combine reading practices and quiz attempts
+          const combinedHistory = [...readingHistory, ...quizHistory];
 
-  // Sort from newest to oldest
-  combinedHistory.sort((a, b) => {
-    const dateA = a.created_at
-      ? new Date(a.created_at).getTime()
-      : 0;
+          // Sort from newest to oldest
+          combinedHistory.sort((a, b) => {
+            const dateA = a.created_at
+              ? new Date(a.created_at).getTime()
+              : 0;
 
-    const dateB = b.created_at
-      ? new Date(b.created_at).getTime()
-      : 0;
+            const dateB = b.created_at
+              ? new Date(b.created_at).getTime()
+              : 0;
 
-    return dateB - dateA;
-  });
+            return dateB - dateA;
+          });
 
-  return {
-    id: student.user_id,
-    name: student.full_name || "Unnamed Student",
-    section: student.section || "Not specified",
-    history: combinedHistory,
-  };
-});
+          return {
+            id: student.user_id,
+            name: student.full_name || "Unnamed Student",
+            section: student.section || "Not specified",
+            history: combinedHistory,
+          };
+        });
 
         setStudents(formattedStudents);
       } catch (err) {
         if (err.name !== "AbortError") {
           console.error("Error fetching students:", err);
-
           setError(err.message || "Unable to load students.");
         }
       } finally {
@@ -228,13 +207,17 @@ function Teacher({ user, onLogout }) {
 
     async function fetchAssessments() {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_URL}/api/teachers/${teacherId}/assessments`,
           { signal: controller.signal },
         );
+
         const data = await response.json();
-        if (!response.ok)
+
+        if (!response.ok) {
           throw new Error(data.message || "Failed to load assessments.");
+        }
+
         setAssessments(Array.isArray(data) ? data : []);
       } catch (err) {
         if (err.name !== "AbortError") {
@@ -245,11 +228,13 @@ function Teacher({ user, onLogout }) {
     }
 
     fetchAssessments();
+
     return () => controller.abort();
   }, [API_URL, teacherId, user?.role]);
 
   const handleCreateAssessment = async (event) => {
     event.preventDefault();
+
     const title = assessmentTitle.trim();
     const paragraph = assessmentParagraph.trim();
 
@@ -261,7 +246,8 @@ function Teacher({ user, onLogout }) {
     try {
       setAssessmentSaving(true);
       setAssessmentError("");
-      const response = await fetch(
+
+      const response = await apiFetch(
         editingAssessment
           ? `${API_URL}/api/teachers/${teacherId}/assessments/${editingAssessment.assessment_id}`
           : `${API_URL}/api/teachers/${teacherId}/assessments`,
@@ -271,7 +257,9 @@ function Teacher({ user, onLogout }) {
           body: JSON.stringify({ title, paragraph }),
         },
       );
+
       const data = await response.json();
+
       if (!response.ok) {
         throw new Error(data.message || "Failed to save assessment.");
       }
@@ -284,6 +272,7 @@ function Teacher({ user, onLogout }) {
               : item
           )
         );
+
         setViewingAssessment(data.assessment);
       } else {
         setAssessments((current) => [data.assessment, ...current]);
@@ -314,22 +303,29 @@ function Teacher({ user, onLogout }) {
     const confirmed = window.confirm(
       `Delete assessment "${assessment.title}"?`
     );
+
     if (!confirmed) return;
 
     try {
       setAssessmentSaving(true);
-      const response = await fetch(
+
+      const response = await apiFetch(
         `${API_URL}/api/teachers/${teacherId}/assessments/${assessment.assessment_id}`,
         { method: "DELETE" }
       );
+
       const data = await response.json();
+
       if (!response.ok) {
         throw new Error(data.message || "Failed to delete assessment.");
       }
 
       setAssessments((current) =>
-        current.filter((item) => item.assessment_id !== assessment.assessment_id)
+        current.filter(
+          (item) => item.assessment_id !== assessment.assessment_id
+        )
       );
+
       if (viewingAssessment?.assessment_id === assessment.assessment_id) {
         setViewingAssessment(null);
       }
@@ -350,6 +346,7 @@ function Teacher({ user, onLogout }) {
 
   const handleAssignAssessment = async (event) => {
     event.preventDefault();
+
     if (!assigningStudent || !selectedAssessmentId) {
       setAssessmentError("Please choose an assessment.");
       return;
@@ -358,7 +355,8 @@ function Teacher({ user, onLogout }) {
     try {
       setAssessmentSaving(true);
       setAssessmentError("");
-      const response = await fetch(
+
+      const response = await apiFetch(
         `${API_URL}/api/students/${assigningStudent.id}/assessments`,
         {
           method: "POST",
@@ -369,9 +367,12 @@ function Teacher({ user, onLogout }) {
           }),
         },
       );
+
       const data = await response.json();
-      if (!response.ok)
+
+      if (!response.ok) {
         throw new Error(data.message || "Failed to assign assessment.");
+      }
 
       setShowAssignAssessment(false);
       setAssigningStudent(null);
@@ -386,17 +387,14 @@ function Teacher({ user, onLogout }) {
   };
 
   // Search students by name.
-
   const filteredStudents = students.filter((student) =>
     student.name.toLowerCase().includes(search.toLowerCase()),
   );
 
   // Calculate dashboard statistics.
-
   const totalPractices = students.reduce(
     (total, student) =>
       total + student.history.filter((item) => item.type !== "Quiz").length,
-
     0,
   );
 
@@ -411,17 +409,13 @@ function Teacher({ user, onLogout }) {
   };
 
   // Open the section editor.
-
   const handleEditSection = () => {
     setSectionInput(section);
-
     setSectionError("");
-
     setSectionModalOpen(true);
   };
 
   // Save the teacher's section and update the assigned students.
-
   const handleSaveSection = async (event) => {
     event.preventDefault();
 
@@ -429,25 +423,20 @@ function Teacher({ user, onLogout }) {
 
     if (!newSection) {
       setSectionError("Please enter a section.");
-
       return;
     }
 
     setSectionSaving(true);
-
     setSectionError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/teachers/${teacherId}/section`,
-
         {
           method: "PUT",
-
           headers: {
             "Content-Type": "application/json",
           },
-
           body: JSON.stringify({ section: newSection }),
         },
       );
@@ -461,25 +450,23 @@ function Teacher({ user, onLogout }) {
       setSection(newSection);
 
       // Update the displayed section for all assigned students.
-
       setStudents((currentStudents) =>
         currentStudents.map((student) => ({
           ...student,
-
           section: newSection,
         })),
       );
 
       // Keep the selected student's history heading up to date.
-
       setSelectedStudent((currentStudent) =>
-        currentStudent ? { ...currentStudent, section: newSection } : null,
+        currentStudent
+          ? { ...currentStudent, section: newSection }
+          : null,
       );
 
       setSectionModalOpen(false);
     } catch (err) {
       console.error("Save section error:", err);
-
       setSectionError(err.message || "Unable to save your section.");
     } finally {
       setSectionSaving(false);
@@ -494,9 +481,8 @@ function Teacher({ user, onLogout }) {
     if (!confirmed) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/teachers/${teacherId}/students/${studentId}`,
-
         {
           method: "DELETE",
         },
@@ -519,61 +505,60 @@ function Teacher({ user, onLogout }) {
       alert("Student successfully unassigned.");
     } catch (err) {
       console.error("Remove student error:", err);
-
       alert(err.message || "Failed to remove student.");
     }
   };
 
   const handleDeleteAllHistory = async (studentId) => {
-  const confirmed = window.confirm(
-    "Are you sure you want to delete all reading history of this student? This action cannot be undone."
-  );
+    const confirmed = window.confirm(
+      "Are you sure you want to delete all reading history of this student? This action cannot be undone."
+    );
 
-  if (!confirmed) return;
+    if (!confirmed) return;
 
-  try {
-    const response = await fetch(
-      `${API_URL}/api/students/${studentId}/reading-attempts`,
-      {
-        method: "DELETE",
+    try {
+      const response = await apiFetch(
+        `${API_URL}/api/students/${studentId}/reading-attempts`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to delete reading history.");
       }
-    );
 
-    const data = await response.json();
+      // Clear the history in the student list.
+      setStudents((currentStudents) =>
+        currentStudents.map((student) =>
+          student.id === studentId
+            ? { ...student, history: [] }
+            : student
+        )
+      );
 
-    if (!response.ok) {
-      throw new Error(data.message || "Failed to delete reading history.");
+      // Clear the currently displayed history.
+      setSelectedStudent((currentStudent) =>
+        currentStudent && currentStudent.id === studentId
+          ? { ...currentStudent, history: [] }
+          : currentStudent
+      );
+
+      alert("All reading history deleted successfully.");
+    } catch (error) {
+      console.error("Delete history error:", error);
+      alert(error.message || "Failed to delete reading history.");
     }
-
-    // Clear the history in the student list.
-    setStudents((currentStudents) =>
-      currentStudents.map((student) =>
-        student.id === studentId
-          ? { ...student, history: [] }
-          : student
-      )
-    );
-
-    // Clear the currently displayed history.
-    setSelectedStudent((currentStudent) =>
-      currentStudent && currentStudent.id === studentId
-        ? { ...currentStudent, history: [] }
-        : currentStudent
-    );
-
-    alert("All reading history deleted successfully.");
-  } catch (error) {
-    console.error("Delete history error:", error);
-    alert(error.message || "Failed to delete reading history.");
-  }
-};
+  };
 
   return (
     <div className="teacher-page">
-     <Header
-  title="Teacher Dashboard"
-  onLogout={handleLogout}
-/>
+      <Header
+        title="Teacher Dashboard"
+        onLogout={handleLogout}
+      />
 
       <main className="teacher-content">
         <section className="teacher-welcome">
@@ -584,10 +569,7 @@ function Teacher({ user, onLogout }) {
 
           <p>Monitor your students' reading practice and progress.</p>
 
-          
-
           {/* New section information and button */}
-
           <div className="teacher-section-controls">
             <p>
               Section:{" "}
@@ -595,6 +577,7 @@ function Teacher({ user, onLogout }) {
                 {sectionLoading ? "Loading..." : section || "Not set"}
               </strong>
             </p>
+
             <button
               type="button"
               className="teacher-section-button"
@@ -636,29 +619,24 @@ function Teacher({ user, onLogout }) {
         </section>
 
         {/* Dashboard statistics */}
-
         <section className="teacher-stats">
           <div className="teacher-stat-card">
             <h3>Total Students</h3>
-
             <p>{students.length}</p>
           </div>
 
           <div className="teacher-stat-card">
             <h3>Total Practices</h3>
-
             <p>{totalPractices}</p>
           </div>
 
           <div className="teacher-stat-card">
             <h3>Students Practiced</h3>
-
             <p>{completedStudents}</p>
           </div>
         </section>
 
         {/* Assigned student list */}
-
         <section className="teacher-card">
           <h2>My Students</h2>
 
@@ -679,15 +657,10 @@ function Teacher({ user, onLogout }) {
               <thead>
                 <tr>
                   <th>Student Name</th>
-
                   <th>Section</th>
-
                   <th>Total Practices</th>
-
                   <th>Action</th>
-
                   <th>Assessment</th>
-
                   <th></th>
                 </tr>
               </thead>
@@ -717,9 +690,7 @@ function Teacher({ user, onLogout }) {
                   filteredStudents.map((student) => (
                     <tr key={student.id}>
                       <td>{student.name}</td>
-
                       <td>{student.section}</td>
-
                       <td>{student.history.length}</td>
 
                       <td>
@@ -757,19 +728,17 @@ function Teacher({ user, onLogout }) {
         </section>
 
         {/* Selected student's reading history */}
-
         {selectedStudent && (
           <section className="teacher-card teacher-history">
             <div className="teacher-history-heading">
               <div>
                 <h2>Reading &amp; Quiz History</h2>
-
                 <p>
                   {selectedStudent.name} — {selectedStudent.section}
                 </p>
               </div>
 
-                      <button
+              <button
                 className="teacher-clear-history-button"
                 onClick={() => handleDeleteAllHistory(selectedStudent.id)}
                 disabled={selectedStudent.history.length === 0}
@@ -808,17 +777,17 @@ function Teacher({ user, onLogout }) {
                     selectedStudent.history.map((practice, index) => (
                       <tr key={practice.id ?? index}>
                         <td>{practice.date || "—"}</td>
-
                         <td>{practice.time || "—"}</td>
-
-                        <td>{practice.activity || practice.difficulty || "Reading Practice"}</td>
-
+                        <td>
+                          {practice.activity ||
+                            practice.difficulty ||
+                            "Reading Practice"}
+                        </td>
                         <td>
                           {practice.type === "Quiz"
                             ? `${practice.score}/${practice.total_questions}`
                             : "—"}
                         </td>
-
                         <td>
                           <span className="teacher-status">
                             {practice.status || "Completed"}
@@ -835,7 +804,6 @@ function Teacher({ user, onLogout }) {
       </main>
 
       {/* Section setup/edit modal */}
-
       {showAssessmentsModal && (
         <div
           className="teacher-section-overlay"
@@ -868,6 +836,7 @@ function Teacher({ user, onLogout }) {
                     >
                       {assessment.title}
                     </button>
+
                     <button
                       type="button"
                       className="teacher-view-button"
@@ -875,6 +844,7 @@ function Teacher({ user, onLogout }) {
                     >
                       Edit
                     </button>
+
                     <button
                       type="button"
                       className="teacher-remove-button"
@@ -923,8 +893,10 @@ function Teacher({ user, onLogout }) {
             onClick={(event) => event.stopPropagation()}
           >
             <h2>{editingAssessment ? "Edit Assessment" : "Add Assessment"}</h2>
+
             <form onSubmit={handleCreateAssessment}>
               <label htmlFor="assessment-title">Assessment Title</label>
+
               <input
                 id="assessment-title"
                 type="text"
@@ -934,18 +906,24 @@ function Teacher({ user, onLogout }) {
                 maxLength={255}
                 required
               />
+
               <label htmlFor="assessment-paragraph">Paragraph</label>
+
               <textarea
                 id="assessment-paragraph"
                 value={assessmentParagraph}
-                onChange={(event) => setAssessmentParagraph(event.target.value)}
+                onChange={(event) =>
+                  setAssessmentParagraph(event.target.value)
+                }
                 placeholder="Type or paste the reading paragraph..."
                 rows={7}
                 required
               />
+
               {assessmentError && (
                 <p className="teacher-section-error">{assessmentError}</p>
               )}
+
               <div className="teacher-section-modal-actions">
                 <button
                   type="button"
@@ -960,12 +938,17 @@ function Teacher({ user, onLogout }) {
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
                   className="teacher-section-save"
                   disabled={assessmentSaving}
                 >
-                  {assessmentSaving ? "Saving..." : editingAssessment ? "Save Changes" : "Save Assessment"}
+                  {assessmentSaving
+                    ? "Saving..."
+                    : editingAssessment
+                      ? "Save Changes"
+                      : "Save Assessment"}
                 </button>
               </div>
             </form>
@@ -985,9 +968,12 @@ function Teacher({ user, onLogout }) {
             onClick={(event) => event.stopPropagation()}
           >
             <h2>Assign Assessment</h2>
+
             <p>Choose an assessment for {assigningStudent.name}.</p>
+
             <form onSubmit={handleAssignAssessment}>
               <label htmlFor="assign-assessment-select">Assessment</label>
+
               <select
                 id="assign-assessment-select"
                 value={selectedAssessmentId}
@@ -997,6 +983,7 @@ function Teacher({ user, onLogout }) {
                 required
               >
                 <option value="">-- Choose an assessment --</option>
+
                 {assessments.map((assessment) => (
                   <option
                     key={assessment.assessment_id}
@@ -1006,14 +993,17 @@ function Teacher({ user, onLogout }) {
                   </option>
                 ))}
               </select>
+
               {assessments.length === 0 && (
                 <p className="teacher-section-error">
                   You haven't created any assessments yet.
                 </p>
               )}
+
               {assessmentError && (
                 <p className="teacher-section-error">{assessmentError}</p>
               )}
+
               <div className="teacher-section-modal-actions">
                 <button
                   type="button"
@@ -1023,6 +1013,7 @@ function Teacher({ user, onLogout }) {
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
                   className="teacher-section-save"
@@ -1041,7 +1032,6 @@ function Teacher({ user, onLogout }) {
           className="teacher-section-overlay"
           onClick={() => {
             // A teacher cannot dismiss the modal until a section is saved.
-
             if (section.trim()) {
               setSectionModalOpen(false);
             }
@@ -1089,9 +1079,7 @@ function Teacher({ user, onLogout }) {
                     className="teacher-section-cancel"
                     onClick={() => {
                       setSectionInput(section);
-
                       setSectionError("");
-
                       setSectionModalOpen(false);
                     }}
                     disabled={sectionSaving}

@@ -1,98 +1,133 @@
-import React, { useState, useEffect } from 'react';
-import Login from './pages/Login';
-import AdminDashboard from './pages/Admin';
-import Reading from './pages/Reading';
-import Register from './pages/Register';
+import React, { useState, useEffect, useCallback } from "react";
+import Login from "./pages/Login";
+import AdminDashboard from "./pages/Admin";
+import Reading from "./pages/Reading";
+import Register from "./pages/Register";
 import Teacher from "./pages/Teacher";
-import './App.css';
+import "./App.css";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 function App() {
-  const [currentPage, setCurrentPage] = useState('login');
+  const [currentPage, setCurrentPage] = useState("login");
   const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
 
+  const getPageForRole = (role) => {
+    if (role === "Admin") return "admin";
+    if (role === "Teacher") return "teacher";
+    if (role === "Student") return "reading";
+    return "login";
+  };
 
-  
+  const verifySession = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/api/me`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
 
-  useEffect(() => {
-    const storedUser = sessionStorage.getItem('user');
-
-    if (storedUser) {
-      try {
-        const userData = JSON.parse(storedUser);
-
-        setUser(userData);
-
-        // Check the user's role
-        if (userData.role === 'Admin') {
-          setCurrentPage('admin');
-        } else if (userData.role === 'Student') {
-          setCurrentPage('reading');
-        } else if (userData.role === 'Teacher') {
-          setCurrentPage('teacher');
-        }
-
-      } catch (e) {
-        sessionStorage.removeItem('user');
+      if (!response.ok) {
+        setUser(null);
+        setCurrentPage("login");
+        return false;
       }
+
+      const data = await response.json();
+
+      if (!data.user) {
+        setUser(null);
+        setCurrentPage("login");
+        return false;
+      }
+
+      setUser(data.user);
+      setCurrentPage(getPageForRole(data.user.role));
+      return true;
+    } catch (error) {
+      console.error("Session verification failed:", error);
+      setUser(null);
+      setCurrentPage("login");
+      return false;
+    } finally {
+      setCheckingSession(false);
     }
   }, []);
 
+  useEffect(() => {
+    verifySession();
 
+    const handlePageShow = () => {
+      // Recheck authentication when restored through Back/Forward.
+      verifySession();
+    };
 
-  // Login function
+    window.addEventListener("pageshow", handlePageShow);
+
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, [verifySession]);
+
   const handleLogin = (userData) => {
     setUser(userData);
-
-    // Send the user to the correct page
-    if (userData.role === 'Admin') {
-      setCurrentPage('admin');
-    } else if (userData.role === 'Student') {
-      setCurrentPage('reading');
-    }
+    setCurrentPage(getPageForRole(userData.role));
   };
 
-  // Logout function
-  const handleLogout = () => {
+  const handleLogout = async () => {
     const confirmLogout = window.confirm(
-    'Are you sure you want to logout?'
-  );
+      "Are you sure you want to logout?"
+    );
 
-    if (confirmLogout) {
-    sessionStorage.removeItem('user');
-    sessionStorage.removeItem('token');
-    setUser(null);
-    setCurrentPage('login');
+    if (!confirmLogout) return;
+
+    try {
+      await fetch(`${API_URL}/api/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch (error) {
+      console.error("Logout request failed:", error);
+    } finally {
+      setUser(null);
+      setCurrentPage("login");
+      window.history.replaceState(null, "", "/");
     }
-   
   };
 
- // 1. Check Register First
-  if (currentPage === 'register') {
-    return <Register onGoToLogin={() => setCurrentPage('login')} />;
+  if (checkingSession) {
+    return <div className="loading">Checking session...</div>;
   }
 
-  // 2. Check Admin
-  if (currentPage === 'admin') {
+  if (currentPage === "register") {
+    return (
+      <Register onGoToLogin={() => setCurrentPage("login")} />
+    );
+  }
+
+  if (!user) {
+    return (
+      <Login
+        onLogin={handleLogin}
+        onGoToRegister={() => setCurrentPage("register")}
+      />
+    );
+  }
+
+  if (currentPage === "admin" && user.role === "Admin") {
     return <AdminDashboard user={user} onLogout={handleLogout} />;
   }
 
-  // 3. Check Reading
-  if (currentPage === 'reading') {
+  if (currentPage === "teacher" && user.role === "Teacher") {
+    return <Teacher user={user} onLogout={handleLogout} />;
+  }
+
+  if (currentPage === "reading" && user.role === "Student") {
     return <Reading user={user} onLogout={handleLogout} />;
   }
 
-  if (currentPage === "teacher") {
-  return <Teacher user={user} onLogout={handleLogout} />;
+  return <Login onLogin={handleLogin} onGoToRegister={() => setCurrentPage("register")} />;
 }
-
-  // 4. Default: Render Login AND pass onGoToRegister
-  return (
-    <Login 
-      onLogin={handleLogin} 
-      onGoToRegister={() => setCurrentPage('register')} 
-    />
-  );
-}
-
 
 export default App;

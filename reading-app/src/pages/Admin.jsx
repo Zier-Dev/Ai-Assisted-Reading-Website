@@ -44,7 +44,7 @@ function ModalView1({ isOpen, onClose, children }) {
   );
 }
 
-const AdminDashboard = ({ onLogout }) => {
+const AdminDashboard = ({ user, onLogout }) => {
   const [name, setName] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
@@ -63,7 +63,7 @@ const AdminDashboard = ({ onLogout }) => {
   const [filterRole, setFilterRole] = useState("All");
   const [filterSection, setFilterSection] = useState("All");
 
-  const user = JSON.parse(sessionStorage.getItem("user") || "{}");
+
 
   useEffect(() => {
     fetchUsers();
@@ -75,8 +75,10 @@ const AdminDashboard = ({ onLogout }) => {
       setLoading(true);
       setError("");
 
-      const response = await fetch(`${API_URL}/api/users`);
-      const data = await response.json();
+      const response = await fetch(`${API_URL}/api/users`, {
+  credentials: "include",
+  cache: "no-store",
+});
 
       if (!response.ok) {
         throw new Error(data.error || "Failed to load users");
@@ -120,8 +122,9 @@ const AdminDashboard = ({ onLogout }) => {
 
     try {
       const response = await fetch(`${API_URL}/api/users/${userId}`, {
-        method: "DELETE",
-      });
+  method: "DELETE",
+  credentials: "include",
+});
 
       const data = await response.json();
 
@@ -162,6 +165,7 @@ const AdminDashboard = ({ onLogout }) => {
     try {
       const response = await fetch(`${API_URL}/api/register`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },

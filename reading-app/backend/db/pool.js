@@ -1,26 +1,23 @@
 const { Pool } = require("pg");
+const path = require("path");
 
 require("dotenv").config({
-  path: require("path").join(__dirname, "..", ".env")
+  path: path.join(__dirname, "..", ".env"),
 });
 
-console.log(
-  "DATABASE_URL loaded:",
-  process.env.DATABASE_URL ? "YES" : "NO"
-);
-
-console.log(
-  "DATABASE_URL host:",
-  process.env.DATABASE_URL
-    ? new URL(process.env.DATABASE_URL).hostname
-    : "MISSING"
-);
+if (!process.env.DATABASE_URL) {
+  throw new Error("DATABASE_URL is missing. Check your backend .env file.");
+}
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: {
-    rejectUnauthorized: false
-  }
+    rejectUnauthorized: false,
+  },
+});
+
+pool.on("error", (error) => {
+  console.error("Unexpected PostgreSQL pool error:", error);
 });
 
 module.exports = pool;

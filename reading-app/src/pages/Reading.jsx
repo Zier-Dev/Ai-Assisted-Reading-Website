@@ -14,18 +14,14 @@ import {
   ArrowRight,
 } from "lucide-react";
 
-function Reading({ onLogout }) {
+function Reading({ user, onLogout }) {
   const API_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:5000"
   ).replace(/\/$/, "");
 
-  const [user] = useState(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem("user")) || null;
-    } catch {
-      return null;
-    }
-  });
+  // Always include the secure, HTTP-only session cookie with API requests.
+  const apiFetch = (url, options = {}) =>
+    fetch(url, { ...options, credentials: "include" });
 
   const [difficulty, setDifficulty] = useState("Easy");
   const [started, setStarted] = useState(false);
@@ -74,7 +70,7 @@ function Reading({ onLogout }) {
 
     async function checkTeacher() {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_URL}/api/students/${userId}/teacher`
         );
 
@@ -93,7 +89,7 @@ function Reading({ onLogout }) {
 
         // No assigned teacher: load teachers and open the modal.
         if (!data.teacher_id) {
-          const teacherResponse = await fetch(`${API_URL}/api/teachers`);
+          const teacherResponse = await apiFetch(`${API_URL}/api/teachers`);
 
           if (!teacherResponse.ok) {
             throw new Error("Failed to load the list of teachers.");
@@ -198,7 +194,7 @@ function Reading({ onLogout }) {
     }
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/reading-passages/${passageId}/read`,
         {
           method: "POST",
@@ -251,7 +247,7 @@ function Reading({ onLogout }) {
       }
 
       // Request a passage from the backend.
-      const response = await fetch(`${API_URL}/api/generate-reading`, {
+      const response = await apiFetch(`${API_URL}/api/generate-reading`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -284,7 +280,7 @@ function Reading({ onLogout }) {
 
       // Save the reading attempt history.
       try {
-        const saveResponse = await fetch(
+        const saveResponse = await apiFetch(
           `${API_URL}/api/reading-attempts`,
           {
             method: "POST",
@@ -344,7 +340,7 @@ function Reading({ onLogout }) {
       stopSpeech();
 
       // IMPORTANT: GET the quiz using the passage ID.
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/reading-passages/${currentPassageId}/quiz`
       );
 
@@ -408,7 +404,7 @@ function Reading({ onLogout }) {
       setQuizError("");
 
       // IMPORTANT: Submit using the quiz ID, not the passage ID.
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/reading-quizzes/${quizId}/attempts`,
         {
           method: "POST",
@@ -468,7 +464,7 @@ function Reading({ onLogout }) {
       setLoading(true);
       setActivityError("");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/students/${userId}/assessment`
       );
 
@@ -510,7 +506,7 @@ function Reading({ onLogout }) {
     try {
       setFinishingAssessment(true);
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/student-assessments/${assignedAssessment.assignment_id}/finish`,
         {
           method: "POST",
@@ -563,7 +559,7 @@ function Reading({ onLogout }) {
       setSavingTeacher(true);
       setTeacherError("");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/students/${userId}/teacher`,
         {
           method: "PUT",
@@ -602,9 +598,9 @@ function Reading({ onLogout }) {
   return (
     <div className="reading-page">
       <Header
-  title="Reading Practice"
-  onLogout={onLogout}
-/>
+        title="Reading Practice"
+        onLogout={onLogout}
+      />
 
       <main className="reading-content">
         <div className="welcome">
