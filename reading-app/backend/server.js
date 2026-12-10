@@ -3,6 +3,8 @@ const cors = require("cors");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const Groq = require("groq-sdk");
+const session = require("express-session");
+const PgSession = require("connect-pg-simple")(session);
 
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
@@ -32,14 +34,71 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(cors());
+app.set("trust proxy", 1);
+
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL,
+    credentials: true,
+  })
+);
+
 app.use(express.json());
+
+app.use(
+  session({
+    name: "connect.sid",
+    store: new PgSession({
+      pool,
+      tableName: "user_sessions",
+      createTableIfMissing: true,
+    }),
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite:
+        process.env.NODE_ENV === "production" ? "none" : "lax",
+      maxAge: 2 * 60 * 60 * 1000,
+    },
+  })
+);
 
 // =====================================================
 // HELPER FUNCTIONS
 // =====================================================
 
 const isValidId = (id) => Number.isInteger(id) && id > 0;
+
+const requireAuth = (req, res, next) => {
+  if (!req.session || !req.session.user) {
+    return res.status(401).json({
+      error: "You must be logged in.",
+    });
+  }
+
+  next();
+};
+
+const requireRole = (...allowedRoles) => {
+  return (req, res, next) => {
+    if (!req.session?.user) {
+      return res.status(401).json({
+        error: "You must be logged in.",
+      });
+    }
+
+    if (!allowedRoles.includes(req.session.user.role)) {
+      return res.status(403).json({
+        error: "You are not authorized to perform this action.",
+      });
+    }
+
+    next();
+  };
+};
 
 const normalizeText = (text) =>
   String(text || "")
@@ -92,7 +151,7 @@ const hideQuizAnswers = (questions) => {
 // =====================================================
 
 // GET ALL USERS
-app.get("/api/users", async (req, res) => {
+app.get("/api/users", requireAuth, requireRole("Admin"), async (req, res) => {
   try {
     const result = await pool.query(
        "SELECT * FROM public.users ORDER BY user_id"
@@ -105,57 +164,141 @@ app.get("/api/users", async (req, res) => {
   }
 });
 
+// REQUIRE LOGIN FOR ALL REMAINING API ROUTES
+app.use("/api", requireAuth);
+
 // LOGIN
 app.post("/api/login", async (req, res) => {
   const { user, password, role } = req.body;
-  const trimmedUser = typeof user === "string" ? user.trim() : user;
+  const trimmedUser = typeof user === "string" ? user.trim() : "";
 
   try {
+    if (!trimmedUser || typeof password !== "string") {
+      return res.status(400).json({
+        error: "Username and password are required.",
+      });
+    }
+
     const result = await pool.query(
       'SELECT * FROM public.users WHERE "user" = $1',
       [trimmedUser]
     );
 
     if (result.rows.length === 0) {
-      return res.status(401).json({ error: "User not found" });
+      return res.status(401).json({
+        error: "Invalid username or password.",
+      });
     }
 
     const userData = result.rows[0];
-    let isPasswordValid = false;
 
-    try {
-      isPasswordValid = await bcrypt.compare(
-        password,
-        userData.password
-      );
-    } catch {
-      isPasswordValid = userData.password === password;
-    }
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      userData.password
+    );
 
-    if (!isPasswordValid && userData.password !== password) {
-      return res.status(401).json({ error: "Wrong password" });
+    if (!isPasswordValid) {
+      return res.status(401).json({
+        error: "Invalid username or password.",
+      });
     }
 
     if (role && userData.role !== role) {
-      return res.status(403).json({ error: "Role mismatch" });
+      return res.status(403).json({
+        error: "Role mismatch.",
+      });
     }
 
-    res.json({
-      success: true,
-      user: {
-        id: userData.user_id,
-        user_id: userData.user_id,
-        username: userData.user,
-        name: userData.full_name,
-        full_name: userData.full_name,
-        role: userData.role,
-      },
-      message: "Login successful",
+    const safeUser = {
+      id: userData.user_id,
+      user_id: userData.user_id,
+      username: userData.user,
+      name: userData.full_name,
+      full_name: userData.full_name,
+      role: userData.role,
+    };
+
+    req.session.regenerate((error) => {
+      if (error) {
+        console.error("Session regeneration error:", error);
+
+        return res.status(500).json({
+          error: "Failed to create login session.",
+        });
+      }
+
+      req.session.user = safeUser;
+
+      req.session.save((saveError) => {
+        if (saveError) {
+          console.error("Session save error:", saveError);
+
+          return res.status(500).json({
+            error: "Failed to save login session.",
+          });
+        }
+
+        return res.json({
+          success: true,
+          user: safeUser,
+          message: "Login successful.",
+        });
+      });
     });
   } catch (error) {
     console.error("Login error:", error);
-    res.status(500).json({ error: "Login failed." });
+
+    res.status(500).json({
+      error: "Login failed.",
+    });
   }
+});
+
+// CHECK CURRENT SESSION
+app.get("/api/me", (req, res) => {
+  if (!req.session?.user) {
+    return res.status(401).json({
+      authenticated: false,
+    });
+  }
+
+  res.json({
+    authenticated: true,
+    user: req.session.user,
+  });
+});
+
+// LOGOUT
+app.post("/api/logout", (req, res) => {
+  if (!req.session) {
+    return res.json({
+      success: true,
+      message: "Logged out successfully.",
+    });
+  }
+
+  req.session.destroy((error) => {
+    if (error) {
+      console.error("Logout error:", error);
+
+      return res.status(500).json({
+        error: "Failed to log out.",
+      });
+    }
+
+    res.clearCookie("connect.sid", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite:
+        process.env.NODE_ENV === "production" ? "none" : "lax",
+      path: "/",
+    });
+
+    res.json({
+      success: true,
+      message: "Logged out successfully.",
+    });
+  });
 });
 
 // REGISTER
