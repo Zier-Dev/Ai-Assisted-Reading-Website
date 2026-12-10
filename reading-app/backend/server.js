@@ -36,10 +36,17 @@ app.use((req, res, next) => {
 
 app.set("trust proxy", 1);
 
+const allowedOrigins = [
+  "https://mmnhs-reading-app.web.app",
+  "https://mmnhs-reading-app.firebaseapp.com",
+];
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL,
+    origin: allowedOrigins,
     credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
