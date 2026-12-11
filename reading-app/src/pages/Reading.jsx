@@ -14,14 +14,19 @@ import {
   ArrowRight,
 } from "lucide-react";
 
-function Reading({ user, onLogout }) {
+function Reading({ user, token, onLogout }) {
   const API_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:5000"
   ).replace(/\/$/, "");
 
-  // Always include the secure, HTTP-only session cookie with API requests.
-  const apiFetch = (url, options = {}) =>
-    fetch(url, { ...options, credentials: "include" });
+  // Attach the signed login token to protected API requests.
+  const apiFetch = (url, options = {}) => {
+    const headers = {
+      ...(options.headers || {}),
+      Authorization: `Bearer ${token}`,
+    };
+    return fetch(url, { ...options, headers });
+  };
 
   const [difficulty, setDifficulty] = useState("Easy");
   const [started, setStarted] = useState(false);

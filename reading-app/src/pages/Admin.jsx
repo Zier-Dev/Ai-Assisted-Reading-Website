@@ -44,7 +44,7 @@ function ModalView1({ isOpen, onClose, children }) {
   );
 }
 
-const AdminDashboard = ({ user, onLogout, onSessionExpired}) => {
+const AdminDashboard = ({ user, token, onLogout, onSessionExpired }) => {
   const [name, setName] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
@@ -77,11 +77,11 @@ const fetchUsers = async () => {
     setError("");
 
     const response = await fetch(`${API_URL}/api/users`, {
-      credentials: "include",
+      headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
 
-    // Session expired: return to Login without confirmation.
+    // Invalid or expired login token: return to Login.
     if (response.status === 401) {
       onSessionExpired?.();
       return;
@@ -133,7 +133,7 @@ const fetchUsers = async () => {
     try {
       const response = await fetch(`${API_URL}/api/users/${userId}`, {
   method: "DELETE",
-  credentials: "include",
+  headers: { Authorization: `Bearer ${token}` },
 });
 
       const data = await response.json();
@@ -175,7 +175,6 @@ const fetchUsers = async () => {
     try {
       const response = await fetch(`${API_URL}/api/register`, {
         method: "POST",
-        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },

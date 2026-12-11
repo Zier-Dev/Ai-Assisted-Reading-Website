@@ -1,10 +1,4 @@
-
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-} from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/Admin";
@@ -13,9 +7,8 @@ import Register from "./pages/Register";
 import Teacher from "./pages/Teacher";
 import "./App.css";
 
-const API_URL = (
-  import.meta.env.VITE_API_URL || ""
-).replace(/\/$/, "");
+const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+const TOKEN_KEY = "reading_app_token";
 
 const getPageForRole = (role) => {
   if (role === "Admin") return "admin";
@@ -27,215 +20,129 @@ const getPageForRole = (role) => {
 function App() {
   const [currentPage, setCurrentPage] = useState("login");
   const [user, setUser] = useState(null);
-  const [checkingSession, setCheckingSession] = useState(true);
-
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
+  const [checkingAuth, setCheckingAuth] = useState(true);
   const requestId = useRef(0);
   const logoutInProgress = useRef(false);
-  const LOGOUT_KEY = "reading_app_logged_out";
 
-  const verifySession = useCallback(async () => {
-    // Do not verify while logout is being processed.
-    if (logoutInProgress.current) return false;
+  const clearLogin = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setUser(null);
+    setCurrentPage("login");
+    setCheckingAuth(false);
+  }, []);
 
+  const verifyToken = useCallback(async () => {
     const currentRequest = ++requestId.current;
+    const savedToken = localStorage.getItem(TOKEN_KEY);
+
+    if (!savedToken) {
+      clearLogin();
+      return false;
+    }
 
     try {
       const response = await fetch(`${API_URL}/api/me`, {
-        method: "GET",
-        credentials: "include",
+        headers: { Authorization: `Bearer ${savedToken}` },
         cache: "no-store",
       });
 
       if (currentRequest !== requestId.current) return false;
-
       if (!response.ok) {
-        setUser(null);
-        setCurrentPage("login");
+        clearLogin();
         return false;
       }
 
       const data = await response.json();
-
       if (currentRequest !== requestId.current) return false;
 
-      if (!data.authenticated || !data.user) {
-        setUser(null);
-        setCurrentPage("login");
-        return false;
-      }
-
+      setToken(savedToken);
       setUser(data.user);
       setCurrentPage(getPageForRole(data.user.role));
-
       return true;
     } catch (error) {
-      console.error("Session verification failed:", error);
-
-      if (currentRequest === requestId.current) {
-        setUser(null);
-        setCurrentPage("login");
-      }
-
+      console.error("Login verification failed:", error);
+      if (currentRequest === requestId.current) clearLogin();
       return false;
     } finally {
-      if (currentRequest === requestId.current) {
-        setCheckingSession(false);
-      }
+      if (currentRequest === requestId.current) setCheckingAuth(false);
     }
-  }, []);
+  }, [clearLogin]);
 
-useEffect(() => {
-  const wasLoggedOut =
-    sessionStorage.getItem(LOGOUT_KEY) === "true";
+  useEffect(() => {
+    verifyToken();
+  }, [verifyToken]);
 
-  if (wasLoggedOut) {
-    setUser(null);
-    setCurrentPage("login");
-    setCheckingSession(false);
-
-    // Create a login-only history entry.
-    window.history.pushState(
-      { loggedOut: true },
-      "",
-      window.location.href
-    );
-  } else {
-    verifySession();
-  }
-
-
-  const handlePageShow = () => {
-    const loggedOut =
-      sessionStorage.getItem(LOGOUT_KEY) === "true";
-
-    if (loggedOut) {
-      setUser(null);
-      setCurrentPage("login");
-      setCheckingSession(false);
-      return;
-    }
-
-    setCheckingSession(true);
-    verifySession();
+  const handleLogin = (loginData) => {
+    localStorage.setItem(TOKEN_KEY, loginData.token);
+    setToken(loginData.token);
+    setUser(loginData.user);
+    setCurrentPage(getPageForRole(loginData.user.role));
+    setCheckingAuth(false);
+    logoutInProgress.current = false;
   };
-
-
-  window.addEventListener("pageshow", handlePageShow);
-
-  return () => {
-
-    window.removeEventListener("pageshow", handlePageShow);
-  };
-}, [verifySession]);
-
-
- const handleLogin = (userData) => {
-  sessionStorage.removeItem(LOGOUT_KEY);
-
-  setUser(userData);
-  setCurrentPage(getPageForRole(userData.role));
 
   const handleSessionExpired = useCallback(() => {
-  // Do not process another expiration during logout.
-  if (logoutInProgress.current) return;
+    ++requestId.current;
+    clearLogin();
+    window.history.replaceState(null, "", "/");
+  }, [clearLogin]);
 
-  ++requestId.current;
+  const handleLogout = useCallback(async () => {
+    const confirmed = window.confirm("Are you sure you want to logout?");
+    if (!confirmed) return false;
 
-  setUser(null);
-  setCurrentPage("login");
-  setCheckingSession(false);
+    logoutInProgress.current = true;
+    ++requestId.current;
 
-  // Replace the current history entry with Login.
-  window.history.replaceState(null, "", "/");
-}, []);
-  
-};
-const handleLogout = useCallback(async () => {
-  const confirmed = window.confirm(
-    "Are you sure you want to logout?"
-  );
-
-  if (!confirmed) {
-    return false;
-  }
-
-  logoutInProgress.current = true;
-  ++requestId.current;
-
-  setCheckingSession(true);
-  setUser(null);
-  setCurrentPage("login");
-
-  try {
-    const response = await fetch(`${API_URL}/api/logout`, {
-      method: "POST",
-      credentials: "include",
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      throw new Error("Failed to destroy server session.");
+    try {
+      await fetch(`${API_URL}/api/logout`, {
+        method: "POST",
+        cache: "no-store",
+      });
+    } catch (error) {
+      // JWT logout is client-side; clear the local token even if the API is offline.
+      console.error("Logout request failed:", error);
     }
 
-    // Replace the current history entry with the login page.
+    clearLogin();
     window.location.replace("/");
     return true;
-  } catch (error) {
-    console.error("Logout failed:", error);
+  }, [clearLogin]);
 
-    logoutInProgress.current = false;
+  // Keep the existing browser Back-button logout confirmation.
+  useEffect(() => {
+    if (!user) return;
 
-    alert("Logout failed. Please try again.");
-
-    await verifySession();
-
-    return false;
-  }
-}, [verifySession]);
-
-
-useEffect(() => {
-  if (!user) return;
-
-  // Create a protected history entry while logged in.
-  window.history.pushState(
-    { protectedDashboard: true },
-    "",
-    window.location.href
-  );
-
-  const handleBrowserBack = () => {
-    if (logoutInProgress.current) return;
-
-    // Restore the protected history entry immediately.
     window.history.pushState(
       { protectedDashboard: true },
       "",
       window.location.href
     );
 
-    // Browser Back now asks the user to log out.
-    handleLogout();
-  };
+    const handleBrowserBack = () => {
+      if (logoutInProgress.current) return;
 
-  window.addEventListener("popstate", handleBrowserBack);
+      window.history.pushState(
+        { protectedDashboard: true },
+        "",
+        window.location.href
+      );
 
-  return () => {
-    window.removeEventListener("popstate", handleBrowserBack);
-  };
-}, [user, handleLogout]);
+      handleLogout();
+    };
 
+    window.addEventListener("popstate", handleBrowserBack);
+    return () => window.removeEventListener("popstate", handleBrowserBack);
+  }, [user, handleLogout]);
 
-  if (checkingSession) {
-    return <div className="loading">Checking session...</div>;
+  if (checkingAuth) {
+    return <div className="loading">Checking login...</div>;
   }
 
   if (currentPage === "register" && !user) {
-    return (
-      <Register
-        onGoToLogin={() => setCurrentPage("login")}
-      />
-    );
+    return <Register onGoToLogin={() => setCurrentPage("login")} />;
   }
 
   if (!user) {
@@ -251,30 +158,21 @@ useEffect(() => {
     return (
       <AdminDashboard
         user={user}
+        token={token}
         onLogout={handleLogout}
+        onSessionExpired={handleSessionExpired}
       />
     );
   }
 
   if (currentPage === "teacher" && user.role === "Teacher") {
-    return (
-      <Teacher
-        user={user}
-        onLogout={handleLogout}
-      />
-    );
+    return <Teacher user={user} token={token} onLogout={handleLogout} />;
   }
 
   if (currentPage === "reading" && user.role === "Student") {
-    return (
-      <Reading
-        user={user}
-        onLogout={handleLogout}
-      />
-    );
+    return <Reading user={user} token={token} onLogout={handleLogout} />;
   }
 
-  // Invalid or mismatched role/page.
   return (
     <Login
       onLogin={handleLogin}

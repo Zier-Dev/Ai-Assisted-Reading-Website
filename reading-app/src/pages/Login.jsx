@@ -25,7 +25,6 @@ function Login({ onLogin, onGoToRegister }) {
     try {
       const response = await fetch(`${API_URL}/api/login`, {
         method: "POST",
-        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -42,9 +41,7 @@ function Login({ onLogin, onGoToRegister }) {
         throw new Error(data.error || "Login failed.");
       }
 
-      // The backend session cookie authenticates the user.
-      // Do not store authentication details in sessionStorage.
-      onLogin(data.user);
+      onLogin(data);
     } catch (err) {
       console.error("Login error:", err);
       setError(err.message || "Cannot connect to server.");

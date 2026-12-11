@@ -3,8 +3,7 @@ const cors = require("cors");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const Groq = require("groq-sdk");
-const session = require("express-session");
-const PgSession = require("connect-pg-simple")(session);
+const jwt = require("jsonwebtoken");
 
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
@@ -34,7 +33,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.set("trust proxy", 1);
 
 const allowedOrigins = [
   "https://mmnhs-reading-app.web.app",
@@ -44,7 +42,7 @@ const allowedOrigins = [
 app.use(
   cors({
     origin: allowedOrigins,
-    credentials: true,
+    credentials: false,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   })
@@ -52,26 +50,6 @@ app.use(
 
 app.use(express.json());
 
-app.use(
-  session({
-    name: "connect.sid",
-    store: new PgSession({
-      pool,
-      tableName: "user_sessions",
-      createTableIfMissing: true,
-    }),
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite:
-        process.env.NODE_ENV === "production" ? "none" : "lax",
-      maxAge: 2 * 60 * 60 * 1000,
-    },
-  })
-);
 
 // =====================================================
 // HELPER FUNCTIONS
@@ -80,24 +58,30 @@ app.use(
 const isValidId = (id) => Number.isInteger(id) && id > 0;
 
 const requireAuth = (req, res, next) => {
-  if (!req.session || !req.session.user) {
-    return res.status(401).json({
-      error: "You must be logged in.",
-    });
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7)
+    : null;
+
+  if (!token) {
+    return res.status(401).json({ error: "You must be logged in." });
   }
 
-  next();
+  try {
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    next();
+  } catch (error) {
+    return res.status(401).json({ error: "Your login has expired. Please log in again." });
+  }
 };
 
 const requireRole = (...allowedRoles) => {
   return (req, res, next) => {
-    if (!req.session?.user) {
-      return res.status(401).json({
-        error: "You must be logged in.",
-      });
+    if (!req.user) {
+      return res.status(401).json({ error: "You must be logged in." });
     }
 
-    if (!allowedRoles.includes(req.session.user.role)) {
+    if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({
         error: "You are not authorized to perform this action.",
       });
@@ -224,32 +208,20 @@ app.post("/api/login", async (req, res) => {
       role: userData.role,
     };
 
-    req.session.regenerate((error) => {
-      if (error) {
-        console.error("Session regeneration error:", error);
+    if (!process.env.JWT_SECRET) {
+      console.error("JWT_SECRET is not configured.");
+      return res.status(500).json({ error: "Authentication is not configured." });
+    }
 
-        return res.status(500).json({
-          error: "Failed to create login session.",
-        });
-      }
+    const token = jwt.sign(safeUser, process.env.JWT_SECRET, {
+      expiresIn: "8h",
+    });
 
-      req.session.user = safeUser;
-
-      req.session.save((saveError) => {
-        if (saveError) {
-          console.error("Session save error:", saveError);
-
-          return res.status(500).json({
-            error: "Failed to save login session.",
-          });
-        }
-
-        return res.json({
-          success: true,
-          user: safeUser,
-          message: "Login successful.",
-        });
-      });
+    return res.json({
+      success: true,
+      user: safeUser,
+      token,
+      message: "Login successful.",
     });
   } catch (error) {
     console.error("Login error:", error);
@@ -260,50 +232,27 @@ app.post("/api/login", async (req, res) => {
   }
 });
 
-// CHECK CURRENT SESSION
-app.get("/api/me", (req, res) => {
-  if (!req.session?.user) {
-    return res.status(401).json({
-      authenticated: false,
-    });
-  }
-
+// VERIFY LOGIN TOKEN
+app.get("/api/me", requireAuth, (req, res) => {
+  res.set("Cache-Control", "no-store");
   res.json({
     authenticated: true,
-    user: req.session.user,
+    user: {
+      id: req.user.id,
+      user_id: req.user.user_id,
+      username: req.user.username,
+      name: req.user.name,
+      full_name: req.user.full_name,
+      role: req.user.role,
+    },
   });
 });
 
-// LOGOUT
+// LOGOUT (JWT is stateless; the client removes its token)
 app.post("/api/logout", (req, res) => {
-  if (!req.session) {
-    return res.json({
-      success: true,
-      message: "Logged out successfully.",
-    });
-  }
-
-  req.session.destroy((error) => {
-    if (error) {
-      console.error("Logout error:", error);
-
-      return res.status(500).json({
-        error: "Failed to log out.",
-      });
-    }
-
-    res.clearCookie("connect.sid", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite:
-        process.env.NODE_ENV === "production" ? "none" : "lax",
-      path: "/",
-    });
-
-    res.json({
-      success: true,
-      message: "Logged out successfully.",
-    });
+  res.json({
+    success: true,
+    message: "Logged out successfully.",
   });
 });
 
