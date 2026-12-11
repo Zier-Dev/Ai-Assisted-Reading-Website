@@ -666,7 +666,7 @@ function Teacher({ user, token, onLogout }) {
                   <th>Total Practices</th>
                   <th>Action</th>
                   <th>Assessment</th>
-                  <th></th>
+                  <th>Remove</th>
                 </tr>
               </thead>
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "../style/Register.css";
+import schoolLogo from "../assets/School_Logo_cropped.png";
 
 function Register({ onGoToLogin }) {
   const API_URL = (
@@ -63,7 +64,7 @@ function Register({ onGoToLogin }) {
     <div className="register-container">
       <div className="school-header">
         <img
-          src="/src/assets/School_Logo_cropped.png"
+          src={schoolLogo}
           alt="School Logo"
           className="school-logo"
         />

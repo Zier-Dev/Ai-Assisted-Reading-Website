@@ -37,6 +37,10 @@ app.use((req, res, next) => {
 const allowedOrigins = [
   "https://mmnhs-reading-app.web.app",
   "https://mmnhs-reading-app.firebaseapp.com",
+  "http://127.0.0.1:5000",   // Firebase emulator
+  "http://localhost:5000",   // Firebase emulator (other spelling)
+  "http://localhost:5173",   // npm run dev
+  "http://127.0.0.1:5173",
 ];
 
 app.use(
