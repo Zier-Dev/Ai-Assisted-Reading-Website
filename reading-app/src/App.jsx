@@ -13,7 +13,16 @@ import Register from "./pages/Register";
 import Teacher from "./pages/Teacher";
 import "./App.css";
 
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = (
+  import.meta.env.VITE_API_URL || ""
+).replace(/\/$/, "");
+
+const getPageForRole = (role) => {
+  if (role === "Admin") return "admin";
+  if (role === "Teacher") return "teacher";
+  if (role === "Student") return "reading";
+  return "login";
+};
 
 function App() {
   const [currentPage, setCurrentPage] = useState("login");
@@ -21,15 +30,13 @@ function App() {
   const [checkingSession, setCheckingSession] = useState(true);
 
   const requestId = useRef(0);
-
-  const getPageForRole = (role) => {
-    if (role === "Admin") return "admin";
-    if (role === "Teacher") return "teacher";
-    if (role === "Student") return "reading";
-    return "login";
-  };
+  const logoutInProgress = useRef(false);
+  const LOGOUT_KEY = "reading_app_logged_out";
 
   const verifySession = useCallback(async () => {
+    // Do not verify while logout is being processed.
+    if (logoutInProgress.current) return false;
+
     const currentRequest = ++requestId.current;
 
     try {
@@ -51,7 +58,7 @@ function App() {
 
       if (currentRequest !== requestId.current) return false;
 
-      if (!data.user) {
+      if (!data.authenticated || !data.user) {
         setUser(null);
         setCurrentPage("login");
         return false;
@@ -77,79 +84,147 @@ function App() {
     }
   }, []);
 
-  useEffect(() => {
-    verifySession();
+useEffect(() => {
+  const wasLoggedOut =
+    sessionStorage.getItem(LOGOUT_KEY) === "true";
 
-    const handlePageShow = (event) => {
-      // Only recheck when Chrome restores a page from its cache.
-      if (event.persisted) {
-        // Hide the restored dashboard immediately.
-        setCheckingSession(true);
-        setUser(null);
-        setCurrentPage("login");
-
-        verifySession();
-      }
-    };
-
-    const handlePopState = () => {
-      // Also verify when navigating through browser history.
-      setCheckingSession(true);
-      setUser(null);
-      setCurrentPage("login");
-
-      verifySession();
-    };
-
-    window.addEventListener("pageshow", handlePageShow);
-    window.addEventListener("popstate", handlePopState);
-
-    return () => {
-      window.removeEventListener("pageshow", handlePageShow);
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, [verifySession]);
-
-  const handleLogin = (userData) => {
-    // The backend must already have created the session.
-    setUser(userData);
-    setCurrentPage(getPageForRole(userData.role));
-  };
-
-  const handleLogout = async () => {
-    const confirmLogout = window.confirm(
-      "Are you sure you want to logout?"
-    );
-
-    if (!confirmLogout) return;
-
-    // Immediately hide the protected page.
-    ++requestId.current;
-    setCheckingSession(true);
+  if (wasLoggedOut) {
     setUser(null);
     setCurrentPage("login");
+    setCheckingSession(false);
 
-    try {
-      const response = await fetch(`${API_URL}/api/logout`, {
-        method: "POST",
-        credentials: "include",
-        cache: "no-store",
-      });
+    // Create a login-only history entry.
+    window.history.pushState(
+      { loggedOut: true },
+      "",
+      window.location.href
+    );
+  } else {
+    verifySession();
+  }
 
-      if (!response.ok) {
-        throw new Error("The server could not end your session.");
-      }
 
-      window.history.replaceState(null, "", "/");
-    } catch (error) {
-      console.error("Logout failed:", error);
-      alert(
-        "Logout could not be confirmed by the server. Please try logging out again."
-      );
-    } finally {
+  const handlePageShow = () => {
+    const loggedOut =
+      sessionStorage.getItem(LOGOUT_KEY) === "true";
+
+    if (loggedOut) {
+      setUser(null);
+      setCurrentPage("login");
       setCheckingSession(false);
+      return;
     }
+
+    setCheckingSession(true);
+    verifySession();
   };
+
+
+  window.addEventListener("pageshow", handlePageShow);
+
+  return () => {
+
+    window.removeEventListener("pageshow", handlePageShow);
+  };
+}, [verifySession]);
+
+
+ const handleLogin = (userData) => {
+  sessionStorage.removeItem(LOGOUT_KEY);
+
+  setUser(userData);
+  setCurrentPage(getPageForRole(userData.role));
+
+  const handleSessionExpired = useCallback(() => {
+  // Do not process another expiration during logout.
+  if (logoutInProgress.current) return;
+
+  ++requestId.current;
+
+  setUser(null);
+  setCurrentPage("login");
+  setCheckingSession(false);
+
+  // Replace the current history entry with Login.
+  window.history.replaceState(null, "", "/");
+}, []);
+  
+};
+const handleLogout = useCallback(async () => {
+  const confirmed = window.confirm(
+    "Are you sure you want to logout?"
+  );
+
+  if (!confirmed) {
+    return false;
+  }
+
+  logoutInProgress.current = true;
+  ++requestId.current;
+
+  setCheckingSession(true);
+  setUser(null);
+  setCurrentPage("login");
+
+  try {
+    const response = await fetch(`${API_URL}/api/logout`, {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to destroy server session.");
+    }
+
+    // Replace the current history entry with the login page.
+    window.location.replace("/");
+    return true;
+  } catch (error) {
+    console.error("Logout failed:", error);
+
+    logoutInProgress.current = false;
+
+    alert("Logout failed. Please try again.");
+
+    await verifySession();
+
+    return false;
+  }
+}, [verifySession]);
+
+
+useEffect(() => {
+  if (!user) return;
+
+  // Create a protected history entry while logged in.
+  window.history.pushState(
+    { protectedDashboard: true },
+    "",
+    window.location.href
+  );
+
+  const handleBrowserBack = () => {
+    if (logoutInProgress.current) return;
+
+    // Restore the protected history entry immediately.
+    window.history.pushState(
+      { protectedDashboard: true },
+      "",
+      window.location.href
+    );
+
+    // Browser Back now asks the user to log out.
+    handleLogout();
+  };
+
+  window.addEventListener("popstate", handleBrowserBack);
+
+  return () => {
+    window.removeEventListener("popstate", handleBrowserBack);
+  };
+}, [user, handleLogout]);
+
 
   if (checkingSession) {
     return <div className="loading">Checking session...</div>;
@@ -199,6 +274,7 @@ function App() {
     );
   }
 
+  // Invalid or mismatched role/page.
   return (
     <Login
       onLogin={handleLogin}

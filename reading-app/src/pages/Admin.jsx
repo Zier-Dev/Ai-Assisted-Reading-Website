@@ -44,7 +44,7 @@ function ModalView1({ isOpen, onClose, children }) {
   );
 }
 
-const AdminDashboard = ({ user, onLogout }) => {
+const AdminDashboard = ({ user, onLogout, onSessionExpired}) => {
   const [name, setName] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
@@ -69,33 +69,43 @@ const AdminDashboard = ({ user, onLogout }) => {
     fetchUsers();
   }, []);
 
-  // ================= FETCH USERS =================
-  const fetchUsers = async () => {
-    try {
-      setLoading(true);
-      setError("");
 
-      const response = await fetch(`${API_URL}/api/users`, {
-  credentials: "include",
-  cache: "no-store",
-});
+// ================= FETCH USERS =================
+const fetchUsers = async () => {
+  try {
+    setLoading(true);
+    setError("");
 
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to load users");
-      }
+    const response = await fetch(`${API_URL}/api/users`, {
+      credentials: "include",
+      cache: "no-store",
+    });
 
-      if (!Array.isArray(data)) {
-        throw new Error("Invalid response received from server");
-      }
-
-      setUsers(data);
-    } catch (error) {
-      console.error("Error fetching users:", error);
-      setError(error.message || "Failed to load users");
-    } finally {
-      setLoading(false);
+    // Session expired: return to Login without confirmation.
+    if (response.status === 401) {
+      onSessionExpired?.();
+      return;
     }
-  };
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to load users");
+    }
+
+    if (!Array.isArray(data)) {
+      throw new Error("Invalid response received from server");
+    }
+
+    setUsers(data);
+  } catch (error) {
+    console.error("Error fetching users:", error);
+    setError(error.message || "Failed to load users");
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   // ================= SECTIONS =================
   const sections = [
