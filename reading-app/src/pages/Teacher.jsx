@@ -3,6 +3,11 @@ import React, { useState, useEffect } from "react";
 import "../style/Teacher.css";
 import "../style/TeacherAssessments.css";
 import Header from "../components/Header";
+import {
+  Plus,
+  PenLine,
+  Eye
+} from "lucide-react";
 
 function Teacher({ user, token, onLogout }) {
   const API_URL = (
@@ -583,7 +588,7 @@ function Teacher({ user, token, onLogout }) {
               </strong>
             </p>
 
-            <button
+            <button 
               type="button"
               className="teacher-section-button"
               onClick={() => {
@@ -594,7 +599,7 @@ function Teacher({ user, token, onLogout }) {
                 setShowAddAssessment(true);
               }}
             >
-              Add Assessment
+             <Plus size={15}></Plus> Add Assessment
             </button>
 
             <button
@@ -605,7 +610,7 @@ function Teacher({ user, token, onLogout }) {
                 setShowAssessmentsModal(true);
               }}
             >
-              View Assessments
+            <Eye size={15}></Eye>  View Assessments
             </button>
 
             <button
@@ -614,7 +619,7 @@ function Teacher({ user, token, onLogout }) {
               onClick={handleEditSection}
               disabled={sectionLoading}
             >
-              Edit Section
+             <PenLine size={15}></PenLine> Edit Section
             </button>
           </div>
 

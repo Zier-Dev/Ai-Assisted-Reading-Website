@@ -248,13 +248,8 @@ const fetchUsers = async () => {
         <div className="dashboard-header">
           <div className="header-left">
             <div className="dashboard-title">
-              <div className="circle-icon">
-                <BookOpenCheck size={28} className="sidebar-logo-icon" />
               </div>
-
               <h1>Admin Dashboard</h1>
-            </div>
-
             <p className="greetings">
               Welcome back, {user?.name || user?.full_name || "Admin"}!
             </p>
@@ -550,6 +545,7 @@ const fetchUsers = async () => {
                 <option value="">Select Role</option>
                 <option value="Teacher">Teacher</option>
                 <option value="Student">Student</option>
+                <option value="Admin">Student</option>
               </select>
 
               <button

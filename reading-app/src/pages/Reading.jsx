@@ -5,13 +5,16 @@ import "../style/ReadingQuiz.css";
 import Header from "../components/Header";
 
 import {
-  LogOut,
   Settings,
   SignalLow,
   SignalMedium,
   SignalHigh,
-  BookOpen,
   ArrowRight,
+  Turtle,
+  Snail,
+  Rabbit,
+  Play,
+  Ban,
 } from "lucide-react";
 
 function Reading({ user, token, onLogout }) {
@@ -39,7 +42,7 @@ function Reading({ user, token, onLogout }) {
   const [error, setError] = useState("");
 
   // Assessment mode and activity selection
-  const [showActivityModal, setShowActivityModal] = useState(false);
+  const [showActivityModal, setShowActivityModal] = useState(user?.role === "Student");
   const [activityError, setActivityError] = useState("");
   const [assessmentMode, setAssessmentMode] = useState(false);
   const [assignedAssessment, setAssignedAssessment] = useState(null);
@@ -87,13 +90,12 @@ function Reading({ user, token, onLogout }) {
 
         if (cancelled) return;
 
-        // A student with an assigned teacher can choose an activity.
-        if (data.teacher_id) {
-          setShowActivityModal(true);
-        }
+        
 
         // No assigned teacher: load teachers and open the modal.
         if (!data.teacher_id) {
+          setShowActivityModal(false); 
+
           const teacherResponse = await apiFetch(`${API_URL}/api/teachers`);
 
           if (!teacherResponse.ok) {
@@ -325,6 +327,15 @@ function Reading({ user, token, onLogout }) {
       setLoading(false);
     }
   }
+
+  // Cancel the current reading and go back to choosing a difficulty.
+const handleCancelReading = () => {
+  stopSpeech();
+  setStarted(false);
+  setParagraph("");
+  setPassageId(null);
+  setError("");
+};
 
   // Finish reading and load the comprehension quiz.
   const handleFinishReading = async () => {
@@ -610,7 +621,7 @@ function Reading({ user, token, onLogout }) {
       <main className="reading-content">
         <div className="welcome">
           <h2>
-            <BookOpen size={45} /> Welcome,{" "}
+            Welcome,{" "}
             {user?.first_name || user?.name || "Student"}!
           </h2>
 
@@ -619,6 +630,9 @@ function Reading({ user, token, onLogout }) {
 
         {quizMode ? (
           <div className="reading-card reading-quiz-card">
+            
+          
+            
             <div className="reading-title">
               <span>Reading Comprehension</span>
               <h2>10-Question Quiz</h2>
@@ -764,7 +778,17 @@ function Reading({ user, token, onLogout }) {
             </button>
           </div>
         ) : (
-          <div className="reading-card">
+          <div className="reading-card reading-card-passage">
+
+               <button
+      type="button"
+      className="cancel-reading"
+      onClick={handleCancelReading}
+      disabled={quizLoading}
+    >
+      Cancel Reading
+    </button>
+            
             <div className="reading-title">
               <span>{difficulty}</span>
               <h2>Reading Passage</h2>
@@ -777,21 +801,21 @@ function Reading({ user, token, onLogout }) {
                 className={`speed-tap ${speed === 0.6 ? "active" : ""}`}
                 onClick={() => setSpeed(0.6)}
               >
-                Slow
+               <Snail size={15}></Snail> Slow
               </button>
 
               <button
                 className={`speed-tap ${speed === 1.0 ? "active" : ""}`}
                 onClick={() => setSpeed(1.0)}
               >
-                Normal
+                <Turtle size={15}></Turtle> Normal
               </button>
 
               <button
                 className={`speed-tap ${speed === 1.5 ? "active" : ""}`}
                 onClick={() => setSpeed(1.5)}
               >
-                Fast
+                <Rabbit size={15}></Rabbit> Fast
               </button>
             </div>
 
@@ -814,11 +838,11 @@ function Reading({ user, token, onLogout }) {
             <div className="reading-actions">
               {speaking ? (
                 <button className="read-button" onClick={stopSpeech}>
-                  ⏹ Stop
+                  <Ban size={15}> </Ban> Stop
                 </button>
               ) : (
                 <button className="read-button" onClick={speakAll}>
-                  🔊 Listen
+                  <Play size={15}> </Play> Listen
                 </button>
               )}
 

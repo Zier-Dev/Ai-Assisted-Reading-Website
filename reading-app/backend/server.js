@@ -35,8 +35,8 @@ app.use((req, res, next) => {
 
 
 const allowedOrigins = [
-  "https://mmnhs-reading-app.web.app",
-  "https://mmnhs-reading-app.firebaseapp.com",
+  "https://mmnhs-reading.web.app",
+  "https://mmnhs-reading.firebaseapp.com",
   "http://127.0.0.1:5000",   // Firebase emulator
   "http://localhost:5000",   // Firebase emulator (other spelling)
   "http://localhost:5173",   // npm run dev
@@ -180,7 +180,7 @@ app.post("/api/login", async (req, res) => {
 
     if (result.rows.length === 0) {
       return res.status(401).json({
-        error: "Invalid username or password.",
+        error: "Invalid username or password or role.",
       });
     }
 
@@ -193,13 +193,13 @@ app.post("/api/login", async (req, res) => {
 
     if (!isPasswordValid) {
       return res.status(401).json({
-        error: "Invalid username or password.",
+        error: "Invalid username or password or role.",
       });
     }
 
     if (role && userData.role !== role) {
       return res.status(403).json({
-        error: "Role mismatch.",
+        error: "Invalid username or password or role.",
       });
     }
 

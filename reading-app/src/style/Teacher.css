@@ -97,6 +97,15 @@
   display: flex;
 }
 
+.teacher-section-button:hover {
+  background: #0878ed;
+  transform: translateY(-1px);
+}
+
+.teacher-section-button svg {
+  margin-right: 6px;
+}
+
 
 
 .teacher-section-button:disabled {
@@ -271,7 +280,7 @@
 ================================ */
 
 .teacher-view-button {
-  background: #0878ed;
+  background: #0759b7;
   color: #ffffff;
   border: none;
   padding: 10px 15px;
@@ -284,7 +293,7 @@
 }
 
 .teacher-view-button:hover {
-  background: #0056b3;
+  background: #0878ed;
   transform: translateY(-1px);
 }
 
@@ -299,6 +308,11 @@
   font-weight: 600;
   white-space: nowrap;
   transition: background 0.2s, transform 0.2s;
+}
+
+.teacher-remove-button:hover {
+  background: #c92332;
+  transform: translateY(-1px);
 }
 
 

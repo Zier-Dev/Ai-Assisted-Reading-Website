@@ -20,63 +20,23 @@ const getPageForRole = (role) => {
 
 function LogoutConfirmation({ onConfirm, onCancel }) {
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.65)",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        zIndex: 99999,
-      }}
-    >
-      <div
-        style={{
-          background: "#fff",
-          color: "#222",
-          padding: "28px",
-          borderRadius: "12px",
-          width: "min(90%, 380px)",
-          textAlign: "center",
-          boxShadow: "0 10px 35px rgba(0,0,0,0.3)",
-        }}
-      >
+    <div className="logout-overlay">
+      <div className="logout-modal">
         <h2>Logout Confirmation</h2>
 
         <p>Are you sure you want to logout?</p>
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            gap: "12px",
-            marginTop: "24px",
-          }}
-        >
-          <button onClick={onCancel}
-            style={{
-              background: "#ccc",
-              color: "#222",
-              border: "none",
-              padding: "10px 20px",
-              borderRadius: "6px",
-              cursor: "pointer",
-            }}
+        <div className="logout-modal-buttons">
+          <button
+            className="logout-cancel-btn"
+            onClick={onCancel}
           >
             Cancel
           </button>
 
           <button
+            className="logout-confirm-btn"
             onClick={onConfirm}
-            style={{
-              background: "#800020",
-              color: "white",
-              border: "none",
-              padding: "10px 20px",
-              borderRadius: "6px",
-              cursor: "pointer",
-            }}
           >
             Yes, Logout
           </button>

@@ -1,5 +1,8 @@
 {
   "projects": {
-    "default": "mmnhs-reading-app"
-  }
+    "default": "mmnhs-reading-app",
+    "production": "mmnhs-reading"
+  },
+  "targets": {},
+  "etags": {}
 }

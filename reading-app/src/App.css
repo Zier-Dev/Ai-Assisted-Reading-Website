@@ -12,3 +12,95 @@ body {
 .App {
   min-height: 100vh;
 }
+
+/* Logout Confirmation Overlay */
+.logout-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  z-index: 99999;
+}
+
+/* Logout Confirmation Modal */
+.logout-modal {
+  background: #fff;
+  color: #0759c7;
+
+  padding: 28px;
+  border-radius: 12px;
+
+  width: min(90%, 380px);
+  text-align: center;
+
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.3);
+}
+
+.logout-modal h2 {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.logout-modal p {
+  margin-bottom: 0;
+}
+
+/* Modal Buttons */
+.logout-modal-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+
+  margin-top: 24px;
+}
+
+.logout-modal-buttons button {
+  border: none;
+  padding: 10px 20px;
+  border-radius: 6px;
+
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+
+  transition: background 0.2s ease;
+}
+
+/* Cancel Button */
+.logout-cancel-btn {
+  background: #0759c7;
+  color: white;
+}
+
+.logout-cancel-btn:hover {
+  background: #003f91;
+}
+
+/* Confirm Logout Button */
+.logout-confirm-btn {
+  background: #e63946;
+  color: white;
+}
+
+.logout-confirm-btn:hover {
+  background: #c92f3b;
+}
+
+/* Mobile Responsiveness */
+@media (max-width: 480px) {
+  .logout-modal {
+    padding: 24px 20px;
+  }
+
+  .logout-modal-buttons {
+    gap: 8px;
+  }
+
+  .logout-modal-buttons button {
+    padding: 10px 16px;
+  }
+}

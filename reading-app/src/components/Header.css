@@ -11,6 +11,10 @@
   gap: 20px;
   box-shadow: 0 2px 8px rgba(20, 60, 110, 0.05);
   box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  border-bottom: 2px solid #0D47A1;
 }
 
 .shared-header h1 {
