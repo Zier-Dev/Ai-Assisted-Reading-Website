@@ -17,21 +17,99 @@ const getPageForRole = (role) => {
   return "login";
 };
 
+
+function LogoutConfirmation({ onConfirm, onCancel }) {
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "rgba(0, 0, 0, 0.65)",
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        zIndex: 99999,
+      }}
+    >
+      <div
+        style={{
+          background: "#fff",
+          color: "#222",
+          padding: "28px",
+          borderRadius: "12px",
+          width: "min(90%, 380px)",
+          textAlign: "center",
+          boxShadow: "0 10px 35px rgba(0,0,0,0.3)",
+        }}
+      >
+        <h2>Logout Confirmation</h2>
+
+        <p>Are you sure you want to logout?</p>
+
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            gap: "12px",
+            marginTop: "24px",
+          }}
+        >
+          <button onClick={onCancel}
+            style={{
+              background: "#ccc",
+              color: "#222",
+              border: "none",
+              padding: "10px 20px",
+              borderRadius: "6px",
+              cursor: "pointer",
+            }}
+          >
+            Cancel
+          </button>
+
+          <button
+            onClick={onConfirm}
+            style={{
+              background: "#800020",
+              color: "white",
+              border: "none",
+              padding: "10px 20px",
+              borderRadius: "6px",
+              cursor: "pointer",
+            }}
+          >
+            Yes, Logout
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+
+
+
 function App() {
   const [currentPage, setCurrentPage] = useState("login");
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
   const [checkingAuth, setCheckingAuth] = useState(true);
   const requestId = useRef(0);
-  const logoutInProgress = useRef(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const logoutConfirmOpen = useRef(false);
 
-  const clearLogin = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
-    setUser(null);
-    setCurrentPage("login");
-    setCheckingAuth(false);
-  }, []);
+ const clearLogin = useCallback(() => {
+  localStorage.removeItem(TOKEN_KEY);
+
+  logoutConfirmOpen.current = false;
+  setShowLogoutConfirm(false);
+
+  setToken(null);
+  setUser(null);
+  setCurrentPage("login");
+  setCheckingAuth(false);
+}, []);
 
   const verifyToken = useCallback(async () => {
     const currentRequest = ++requestId.current;
@@ -74,13 +152,41 @@ function App() {
     verifyToken();
   }, [verifyToken]);
 
+
+useEffect(() => {
+ const handlePageShow = (event) => {
+  if (!event.persisted) return;
+
+  // Never restore a stale modal
+  logoutConfirmOpen.current = false;
+  setShowLogoutConfirm(false);
+
+  const savedToken = localStorage.getItem(TOKEN_KEY);
+  if (!savedToken) {
+    ++requestId.current;
+    clearLogin();
+    window.history.replaceState({ loggedOut: true }, "", window.location.pathname);
+    return;
+  }
+
+  setCheckingAuth(true);
+  verifyToken();
+};
+
+  window.addEventListener("pageshow", handlePageShow);
+
+  return () => {
+    window.removeEventListener("pageshow", handlePageShow);
+  };
+}, [clearLogin, verifyToken]);
+
+
   const handleLogin = (loginData) => {
     localStorage.setItem(TOKEN_KEY, loginData.token);
     setToken(loginData.token);
     setUser(loginData.user);
     setCurrentPage(getPageForRole(loginData.user.role));
     setCheckingAuth(false);
-    logoutInProgress.current = false;
   };
 
   const handleSessionExpired = useCallback(() => {
@@ -89,53 +195,91 @@ function App() {
     window.history.replaceState(null, "", "/");
   }, [clearLogin]);
 
-  const handleLogout = useCallback(async () => {
-    const confirmed = window.confirm("Are you sure you want to logout?");
-    if (!confirmed) return false;
+ 
+const handleLogout = useCallback(() => {
+  if (logoutConfirmOpen.current) return;
 
-    logoutInProgress.current = true;
-    ++requestId.current;
+  logoutConfirmOpen.current = true;
+  setShowLogoutConfirm(true);
+}, []);
 
-    try {
-      await fetch(`${API_URL}/api/logout`, {
-        method: "POST",
-        cache: "no-store",
-      });
-    } catch (error) {
-      // JWT logout is client-side; clear the local token even if the API is offline.
-      console.error("Logout request failed:", error);
-    }
+const cancelLogout = () => {
+  logoutConfirmOpen.current = false;
+  setShowLogoutConfirm(false);
+};
 
-    clearLogin();
-    window.location.replace("/");
-    return true;
-  }, [clearLogin]);
+const confirmLogout = () => {
+  // Invalidate any authentication request still running.
+  ++requestId.current;
 
-  // Keep the existing browser Back-button logout confirmation.
-  useEffect(() => {
-    if (!user) return;
+  // Remove the JWT.
+  localStorage.removeItem(TOKEN_KEY);
 
-    window.history.pushState(
-      { protectedDashboard: true },
-      "",
-      window.location.href
-    );
+  // Close the modal and clear the authenticated state.
+  logoutConfirmOpen.current = false;
+  setShowLogoutConfirm(false);
+  setToken(null);
+  setUser(null);
+  setCurrentPage("login");
+  setCheckingAuth(false);
 
-    const handleBrowserBack = () => {
-      if (logoutInProgress.current) return;
+  // Replace the current URL without reloading the application.
+  window.history.replaceState(
+    { loggedOut: true },
+    "",
+    "/"
+  );
+};
 
-      window.history.pushState(
-        { protectedDashboard: true },
-        "",
-        window.location.href
-      );
 
-      handleLogout();
+
+useEffect(() => {
+  if (!user) return;
+
+  // Create exactly one guard entry: [base, guard]
+  const ensureGuard = () => {
+    if (window.history.state?.guard) return;
+    window.history.replaceState({ base: true }, "", window.location.href);
+    window.history.pushState({ guard: true }, "", window.location.href);
+  };
+
+  // Browsers only keep entries created after a user gesture.
+  // After a fresh login there's already been one; after a page refresh, wait for the first interaction.
+  let removeGestureListeners = () => {};
+  if (navigator.userActivation?.hasBeenActive) {
+    ensureGuard();
+  } else {
+    const onGesture = () => {
+      ensureGuard();
+      removeGestureListeners();
     };
+    window.addEventListener("pointerdown", onGesture);
+    window.addEventListener("keydown", onGesture);
+    removeGestureListeners = () => {
+      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("keydown", onGesture);
+    };
+  }
 
-    window.addEventListener("popstate", handleBrowserBack);
-    return () => window.removeEventListener("popstate", handleBrowserBack);
-  }, [user, handleLogout]);
+  const handlePopState = (event) => {
+    // We just moved forward onto the guard entry (our own go(1)). Ignore.
+    if (event.state?.guard) return;
+
+    // Back landed on the base entry: show modal and bounce back to the guard.
+    if (!logoutConfirmOpen.current) {
+      logoutConfirmOpen.current = true;
+      setShowLogoutConfirm(true);
+    }
+    window.history.go(1);
+  };
+
+  window.addEventListener("popstate", handlePopState);
+
+  return () => {
+    removeGestureListeners();
+    window.removeEventListener("popstate", handlePopState);
+  };
+}, [user]);
 
   if (checkingAuth) {
     return <div className="loading">Checking login...</div>;
@@ -155,23 +299,61 @@ function App() {
   }
 
   if (currentPage === "admin" && user.role === "Admin") {
-    return (
-      <AdminDashboard
+return (
+  <>
+    <AdminDashboard
+      user={user}
+      token={token}
+      onLogout={handleLogout}
+      onSessionExpired={handleSessionExpired}
+    />
+
+    {showLogoutConfirm && (
+      <LogoutConfirmation
+        onConfirm={confirmLogout}
+        onCancel={cancelLogout}
+      />
+    )}
+  </>
+);
+  }
+if (currentPage === "teacher" && user.role === "Teacher") {
+  return (
+    <>
+      <Teacher
         user={user}
         token={token}
         onLogout={handleLogout}
-        onSessionExpired={handleSessionExpired}
       />
-    );
-  }
 
-  if (currentPage === "teacher" && user.role === "Teacher") {
-    return <Teacher user={user} token={token} onLogout={handleLogout} />;
-  }
+      {showLogoutConfirm && (
+        <LogoutConfirmation
+          onConfirm={confirmLogout}
+          onCancel={cancelLogout}
+        />
+      )}
+    </>
+  );
+}
 
-  if (currentPage === "reading" && user.role === "Student") {
-    return <Reading user={user} token={token} onLogout={handleLogout} />;
-  }
+ if (currentPage === "reading" && user.role === "Student") {
+  return (
+    <>
+      <Reading
+        user={user}
+        token={token}
+        onLogout={handleLogout}
+      />
+
+      {showLogoutConfirm && (
+        <LogoutConfirmation
+          onConfirm={confirmLogout}
+          onCancel={cancelLogout}
+        />
+      )}
+    </>
+  );
+}
 
   return (
     <Login
