@@ -43,6 +43,12 @@ const allowedOrigins = [
   "http://127.0.0.1:5173",
 ];
 
+
+app.use((req, res, next) => {
+  console.log(req.method, req.url, "origin:", req.headers.origin);
+  next();
+});
+
 app.use(
   cors({
     origin: allowedOrigins,
@@ -53,6 +59,8 @@ app.use(
 );
 
 app.use(express.json());
+
+
 
 
 // =====================================================
