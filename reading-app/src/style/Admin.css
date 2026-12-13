@@ -140,6 +140,7 @@ html, body, #root {
   display: flex;
   align-items: center;
   margin-bottom: 20px;
+  margin-top: 10px;
   
 }
 
@@ -603,4 +604,28 @@ html, body, #root {
   width: 100%;
   background-color: #0D47A1;
   font-family: Arial, sans-serif;
+}
+
+.danger-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: #e63946;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+  
+}
+
+.danger-btn:hover:not(:disabled) {
+  background: #c92332;
+}
+
+.danger-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

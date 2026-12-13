@@ -9,6 +9,7 @@ import "./App.css";
 
 const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const TOKEN_KEY = "reading_app_token";
+localStorage.removeItem(TOKEN_KEY);
 
 const getPageForRole = (role) => {
   if (role === "Admin") return "admin";
@@ -53,14 +54,14 @@ function LogoutConfirmation({ onConfirm, onCancel }) {
 function App() {
   const [currentPage, setCurrentPage] = useState("login");
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY));
   const [checkingAuth, setCheckingAuth] = useState(true);
   const requestId = useRef(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const logoutConfirmOpen = useRef(false);
 
  const clearLogin = useCallback(() => {
-  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
 
   logoutConfirmOpen.current = false;
   setShowLogoutConfirm(false);
@@ -73,7 +74,7 @@ function App() {
 
   const verifyToken = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    const savedToken = localStorage.getItem(TOKEN_KEY);
+    const savedToken = sessionStorage.getItem(TOKEN_KEY);
 
     if (!savedToken) {
       clearLogin();
@@ -121,7 +122,7 @@ useEffect(() => {
   logoutConfirmOpen.current = false;
   setShowLogoutConfirm(false);
 
-  const savedToken = localStorage.getItem(TOKEN_KEY);
+  const savedToken = sessionStorage.getItem(TOKEN_KEY);
   if (!savedToken) {
     ++requestId.current;
     clearLogin();
@@ -142,7 +143,7 @@ useEffect(() => {
 
 
   const handleLogin = (loginData) => {
-    localStorage.setItem(TOKEN_KEY, loginData.token);
+    sessionStorage.setItem(TOKEN_KEY, loginData.token);
     setToken(loginData.token);
     setUser(loginData.user);
     setCurrentPage(getPageForRole(loginData.user.role));
@@ -173,7 +174,7 @@ const confirmLogout = () => {
   ++requestId.current;
 
   // Remove the JWT.
-  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
 
   // Close the modal and clear the authenticated state.
   logoutConfirmOpen.current = false;

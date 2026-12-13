@@ -16,6 +16,7 @@ import {
   GraduationCap,
   Shield,
   Monitor,
+  Trash2,
 } from "lucide-react";
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -62,6 +63,7 @@ const AdminDashboard = ({ user, token, onLogout, onSessionExpired }) => {
   const [search, setSearch] = useState("");
   const [filterRole, setFilterRole] = useState("All");
   const [filterSection, setFilterSection] = useState("All");
+  const [cleanupLoading, setCleanupLoading] = useState(false);
 
 
 
@@ -240,6 +242,67 @@ const fetchUsers = async () => {
     return matchesSearch && matchesRole && matchesSection;
   });
 
+
+    // ================= STUDENTS WITH NO SECTION =================
+  const studentsWithoutSection = users.filter(
+    (u) => u.role === "Student" && !(u.section || "").trim()
+  );
+
+  const handleRemoveStudentsWithoutSection = async () => {
+    const targets = studentsWithoutSection;
+
+    if (targets.length === 0) {
+      alert("There are no students without a section.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete ${targets.length} student(s) who have no section?\n\nThis cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setCleanupLoading(true);
+
+    let deleted = 0;
+    const failed = [];
+
+    try {
+      for (const student of targets) {
+        try {
+          const response = await fetch(
+            `${API_URL}/api/users/${student.user_id}`,
+            {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${token}` },
+            }
+          );
+
+          if (response.status === 401) {
+            onSessionExpired?.();
+            return;
+          }
+
+          if (!response.ok) throw new Error("Delete failed");
+
+          deleted++;
+        } catch {
+          failed.push(student.full_name || student.user);
+        }
+      }
+    } finally {
+      setCleanupLoading(false);
+    }
+
+    await fetchUsers();
+
+    alert(
+      failed.length === 0
+        ? `Removed ${deleted} student(s).`
+        : `Removed ${deleted} student(s). Could not remove: ${failed.join(", ")}`
+    );
+  };
+
   return (
     <>
       <Header title="Admin Dashboard" onLogout={onLogout} />
@@ -321,6 +384,18 @@ const fetchUsers = async () => {
             </p>
 
             <div className="button-group">
+                  <button
+                className="danger-btn"
+                onClick={handleRemoveStudentsWithoutSection}
+                disabled={cleanupLoading || loading || studentsWithoutSection.length === 0}
+              >
+                <Trash2 />
+                {cleanupLoading
+                  ? "Removing..."
+                  : `Remove No-Section Students (${studentsWithoutSection.length})`}
+              </button>
+
+
               <button
                 className="adduser-btn"
                 onClick={() => {
@@ -545,7 +620,7 @@ const fetchUsers = async () => {
                 <option value="">Select Role</option>
                 <option value="Teacher">Teacher</option>
                 <option value="Student">Student</option>
-                <option value="Admin">Student</option>
+                <option value="Admin">Admin</option>
               </select>
 
               <button

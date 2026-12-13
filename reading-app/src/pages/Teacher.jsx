@@ -30,6 +30,7 @@ function Teacher({ user, token, onLogout }) {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [removingAll, setRemovingAll] = useState(false);
 
   // Assessment management states
   const [assessments, setAssessments] = useState([]);
@@ -133,63 +134,46 @@ function Teacher({ user, token, onLogout }) {
           throw new Error("Invalid student data received.");
         }
 
-        const formattedStudents = data.map((student) => {
-          // Existing reading practice history
-          const readingHistory = Array.isArray(student.history)
-            ? student.history
-            : [];
+       const formattedStudents = data.map((student) => {
+  // Reading starts (used only for the practice counts)
+  const readingHistory = Array.isArray(student.history)
+    ? student.history
+    : [];
 
-          // Quiz scores returned separately by the backend
-          const quizHistory = Array.isArray(student.quiz_history)
-            ? student.quiz_history.map((quiz) => {
-                const createdAt = quiz.created_at
-                  ? new Date(quiz.created_at)
-                  : null;
+  // One row per finished quiz: difficulty + score together
+  const quizHistory = Array.isArray(student.quiz_history)
+    ? student.quiz_history.map((quiz) => {
+        const createdAt = quiz.created_at ? new Date(quiz.created_at) : null;
 
-                return {
-                  id: `quiz-${quiz.attempt_id}`,
-                  type: "Quiz",
-                  activity: "Reading Comprehension Quiz",
-                  score: quiz.score,
-                  total_questions: quiz.total_questions || 10,
-                  status: "Completed",
-                  created_at: quiz.created_at,
-                  date: createdAt
-                    ? createdAt.toLocaleDateString()
-                    : "—",
-                  time: createdAt
-                    ? createdAt.toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : "—",
-                };
+        return {
+          id: `quiz-${quiz.attempt_id}`,
+          difficulty: quiz.difficulty,
+          score: quiz.score,
+          total_questions: quiz.total_questions || 10,
+          created_at: quiz.created_at,
+          date: createdAt ? createdAt.toLocaleDateString() : "—",
+          time: createdAt
+            ? createdAt.toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
               })
-            : [];
+            : "—",
+        };
+      })
+    : [];
 
-          // Combine reading practices and quiz attempts
-          const combinedHistory = [...readingHistory, ...quizHistory];
+  quizHistory.sort(
+    (a, b) => new Date(b.created_at) - new Date(a.created_at)
+  );
 
-          // Sort from newest to oldest
-          combinedHistory.sort((a, b) => {
-            const dateA = a.created_at
-              ? new Date(a.created_at).getTime()
-              : 0;
-
-            const dateB = b.created_at
-              ? new Date(b.created_at).getTime()
-              : 0;
-
-            return dateB - dateA;
-          });
-
-          return {
-            id: student.user_id,
-            name: student.full_name || "Unnamed Student",
-            section: student.section || "Not specified",
-            history: combinedHistory,
-          };
-        });
+  return {
+    id: student.user_id,
+    name: student.full_name || "Unnamed Student",
+    section: student.section || "Not specified",
+    history: quizHistory,
+    practiceCount: quizHistory.length,
+  };
+});
 
         setStudents(formattedStudents);
       } catch (err) {
@@ -401,16 +385,22 @@ function Teacher({ user, token, onLogout }) {
     student.name.toLowerCase().includes(search.toLowerCase()),
   );
 
-  // Calculate dashboard statistics.
-  const totalPractices = students.reduce(
-    (total, student) =>
-      total + student.history.filter((item) => item.type !== "Quiz").length,
-    0,
-  );
+// True if a date is today (uses the teacher's local time)
+const isToday = (dateString) => {
+  if (!dateString) return false;
+  return new Date(dateString).toDateString() === new Date().toDateString();
+};
 
-  const completedStudents = students.filter(
-    (student) => student.history.length > 0,
-  ).length;
+// Finished quizzes of all time, across the teacher's current students
+const totalPractices = students.reduce(
+  (total, student) => total + student.history.length,
+  0,
+);
+
+// Students who finished at least one quiz today
+const practicedToday = students.filter((student) =>
+  student.history.some((item) => isToday(item.created_at)),
+).length;
 
   const handleLogout = () => {
     if (onLogout) {
@@ -483,7 +473,7 @@ function Teacher({ user, token, onLogout }) {
     }
   };
 
-  const handleRemoveStudent = async (studentId) => {
+  const handleRemoveStudent = async (studentId) => {  
     const confirmed = window.confirm(
       "Are you sure you want to remove this student from your assigned students?",
     );
@@ -519,6 +509,53 @@ function Teacher({ user, token, onLogout }) {
     }
   };
 
+  const handleRemoveAllStudents = async () => {
+  if (students.length === 0) return;
+
+  const confirmed = window.confirm(
+    `Remove all ${students.length} student(s) from your assigned students?\n\nThey will be unassigned from your section.`,
+  );
+
+  if (!confirmed) return;
+
+  setRemovingAll(true);
+
+  const results = await Promise.allSettled(
+    students.map(async (student) => {
+      const response = await apiFetch(
+        `${API_URL}/api/teachers/${teacherId}/students/${student.id}`,
+        { method: "DELETE" },
+      );
+
+      if (!response.ok) throw new Error("Failed to remove student.");
+
+      return student.id;
+    }),
+  );
+
+  const removedIds = results
+    .filter((result) => result.status === "fulfilled")
+    .map((result) => result.value);
+
+  const failedCount = results.length - removedIds.length;
+
+  setStudents((current) =>
+    current.filter((student) => !removedIds.includes(student.id)),
+  );
+
+  setSelectedStudent((current) =>
+    current && removedIds.includes(current.id) ? null : current,
+  );
+
+  setRemovingAll(false);
+
+  alert(
+    failedCount === 0
+      ? `Removed ${removedIds.length} student(s).`
+      : `Removed ${removedIds.length} student(s). ${failedCount} could not be removed, so please try again.`,
+  );
+};
+
   const handleDeleteAllHistory = async (studentId) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete all reading history of this student? This action cannot be undone."
@@ -541,20 +578,19 @@ function Teacher({ user, token, onLogout }) {
       }
 
       // Clear the history in the student list.
-      setStudents((currentStudents) =>
-        currentStudents.map((student) =>
-          student.id === studentId
-            ? { ...student, history: [] }
-            : student
-        )
-      );
+     setStudents((currentStudents) =>
+  currentStudents.map((student) =>
+    student.id === studentId
+      ? { ...student, history: [], practiceCount: 0 }
+      : student
+  )
+);
 
-      // Clear the currently displayed history.
-      setSelectedStudent((currentStudent) =>
-        currentStudent && currentStudent.id === studentId
-          ? { ...currentStudent, history: [] }
-          : currentStudent
-      );
+setSelectedStudent((currentStudent) =>
+  currentStudent && currentStudent.id === studentId
+    ? { ...currentStudent, history: [], practiceCount: 0 }
+    : currentStudent
+);
 
       alert("All reading history deleted successfully.");
     } catch (error) {
@@ -621,6 +657,15 @@ function Teacher({ user, token, onLogout }) {
             >
              <PenLine size={15}></PenLine> Edit Section
             </button>
+
+          <button
+            type="button"
+            className="teacher-remove-button teacher-remove-all"
+            onClick={handleRemoveAllStudents}
+            disabled={removingAll || loading || students.length === 0}
+          >
+            {removingAll ? "Removing..." : `Remove All Students (${students.length})`}
+          </button>
           </div>
 
           {sectionError && !sectionModalOpen && (
@@ -636,13 +681,13 @@ function Teacher({ user, token, onLogout }) {
           </div>
 
           <div className="teacher-stat-card">
-            <h3>Total Practices</h3>
-            <p>{totalPractices}</p>
+            <h3>Students Practiced Today</h3>
+            <p>{practicedToday} / {students.length}</p>
           </div>
 
           <div className="teacher-stat-card">
-            <h3>Students Practiced</h3>
-            <p>{completedStudents}</p>
+            <h3>Total Practices</h3>
+            <p>{totalPractices}</p>
           </div>
         </section>
 
@@ -653,6 +698,8 @@ function Teacher({ user, token, onLogout }) {
           <p className="teacher-description">
             Select a student to view their reading practice history.
           </p>
+        
+          
 
           <input
             className="teacher-search"
@@ -701,7 +748,7 @@ function Teacher({ user, token, onLogout }) {
                     <tr key={student.id}>
                       <td>{student.name}</td>
                       <td>{student.section}</td>
-                      <td>{student.history.length}</td>
+                      <td>{student.practiceCount}</td>
 
                       <td>
                         <button
@@ -751,7 +798,10 @@ function Teacher({ user, token, onLogout }) {
               <button
                 className="teacher-clear-history-button"
                 onClick={() => handleDeleteAllHistory(selectedStudent.id)}
-                disabled={selectedStudent.history.length === 0}
+                 disabled={
+                        selectedStudent.history.length === 0 &&
+                        selectedStudent.practiceCount === 0
+                          }
               >
                 Delete All History
               </button>
@@ -766,48 +816,36 @@ function Teacher({ user, token, onLogout }) {
 
             <div className="teacher-table-wrapper">
               <table className="teacher-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Activity</th>
-                    <th>Score</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Difficulty</th>
+                  <th>Score</th>
+                </tr>
+              </thead>
 
-                <tbody>
-                  {selectedStudent.history.length === 0 ? (
-                    <tr>
-                      <td colSpan="5" className="teacher-empty">
-                        No reading or quiz records are available yet.
+              <tbody>
+                {selectedStudent.history.length === 0 ? (
+                  <tr>
+                    <td colSpan="4" className="teacher-empty">
+                      No completed quizzes yet.
+                    </td>
+                  </tr>
+                ) : (
+                  selectedStudent.history.map((practice) => (
+                    <tr key={practice.id}>
+                      <td>{practice.date}</td>
+                      <td>{practice.time}</td>
+                      <td>{practice.difficulty}</td>
+                      <td>
+                        {practice.score}/{practice.total_questions}
                       </td>
                     </tr>
-                  ) : (
-                    selectedStudent.history.map((practice, index) => (
-                      <tr key={practice.id ?? index}>
-                        <td>{practice.date || "—"}</td>
-                        <td>{practice.time || "—"}</td>
-                        <td>
-                          {practice.activity ||
-                            practice.difficulty ||
-                            "Reading Practice"}
-                        </td>
-                        <td>
-                          {practice.type === "Quiz"
-                            ? `${practice.score}/${practice.total_questions}`
-                            : "—"}
-                        </td>
-                        <td>
-                          <span className="teacher-status">
-                            {practice.status || "Completed"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                  ))
+                )}
+              </tbody>
+            </table>
             </div>
           </section>
         )}

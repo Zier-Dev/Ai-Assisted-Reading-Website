@@ -13,6 +13,7 @@
     "bcryptjs": "^3.0.3",
     "cmu-pronouncing-dictionary": "^3.0.0",
     "groq-sdk": "^1.6.0",
+    "kokoro-js": "^1.2.1",
     "lucide-react": "^1.59.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

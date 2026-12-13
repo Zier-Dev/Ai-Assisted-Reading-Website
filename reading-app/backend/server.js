@@ -145,6 +145,78 @@ const hideQuizAnswers = (questions) => {
   }));
 };
 
+// Ask the AI for 10 questions about a passage and validate them.
+// Throws an error if the result is not a valid quiz.
+const generateQuizQuestions = async ({ difficulty, paragraph }) => {
+  const prompt = `
+Create exactly 10 multiple-choice reading comprehension questions
+based ONLY on the following reading passage.
+
+DIFFICULTY: ${difficulty}
+
+PASSAGE:
+${paragraph}
+
+RULES:
+- Create exactly 10 questions.
+- Each question must have exactly 4 answer options.
+- Each question must have only one correct answer.
+- Questions must test understanding of the passage.
+- Do not ask questions about information that is not in the passage.
+- Avoid duplicate or nearly identical questions.
+- Use clear language appropriate for the passage difficulty.
+- Distribute correct answer positions across the four options.
+- Return valid JSON only.
+- Do not include Markdown or code fences.
+
+Use this exact JSON structure:
+{
+  "questions": [
+    {
+      "question": "Question text",
+      "options": ["Option A", "Option B", "Option C", "Option D"],
+      "correctAnswer": 0
+    }
+  ]
+}
+
+The correctAnswer must be the zero-based index of the correct option.
+`;
+
+  const aiResponse = await groq.chat.completions.create({
+    model: "openai/gpt-oss-120b",
+    messages: [{ role: "user", content: prompt }],
+    reasoning_effort: "low",
+    max_completion_tokens: 2500,
+    temperature: 0.5,
+  });
+
+  const content = aiResponse.choices?.[0]?.message?.content || "";
+  const questions = parseAIJson(content).questions;
+
+  if (!Array.isArray(questions) || questions.length !== 10) {
+    throw new Error("The generated quiz must contain exactly 10 questions.");
+  }
+
+  const valid = questions.every(
+    (q) =>
+      typeof q.question === "string" &&
+      q.question.trim().length > 0 &&
+      Array.isArray(q.options) &&
+      q.options.length === 4 &&
+      q.options.every((o) => typeof o === "string" && o.trim().length > 0) &&
+      Number.isInteger(q.correctAnswer) &&
+      q.correctAnswer >= 0 &&
+      q.correctAnswer <= 3
+  );
+
+  if (!valid) {
+    throw new Error("The AI generated an invalid quiz format.");
+  }
+
+  return questions;
+};
+
 // =====================================================
 // USERS
 // =====================================================
@@ -635,6 +707,30 @@ Return ONLY the reading passage.
       });
     }
 
+        if (!accepted || !paragraph) {
+      return res.status(503).json({
+        error:
+          "The AI could not create a sufficiently different passage. Please try again.",
+      });
+    }
+
+    // Generate the quiz BEFORE saving anything (up to 2 tries).
+    let questions = null;
+
+    for (let attempt = 1; attempt <= 2 && !questions; attempt++) {
+      try {
+        questions = await generateQuizQuestions({ difficulty, paragraph });
+      } catch (quizError) {
+        console.error(`Quiz generation attempt ${attempt} failed:`, quizError.message);
+      }
+    }
+
+    if (!questions) {
+      return res.status(503).json({
+        error: "The AI could not create the quiz for this passage. Please try again.",
+      });
+    }
+
     const client = await pool.connect();
 
     try {
@@ -670,9 +766,15 @@ Return ONLY the reading passage.
         [difficulty, paragraph]
       );
 
-      await client.query("COMMIT");
-
       const savedPassage = insertResult.rows[0];
+
+      await client.query(
+        `INSERT INTO public.reading_quizzes (passage_id, questions)
+         VALUES ($1, $2::jsonb)`,
+        [savedPassage.passage_id, JSON.stringify(questions)]
+      );
+
+      await client.query("COMMIT");
 
       return res.status(201).json({
         success: true,
@@ -744,77 +846,7 @@ app.get("/api/reading-passages/:passageId/quiz", async (req, res) => {
 
     const passage = passageResult.rows[0];
 
-    const prompt = `
-Create exactly 10 multiple-choice reading comprehension questions
-based ONLY on the following reading passage.
-
-DIFFICULTY: ${passage.difficulty}
-
-PASSAGE:
-${passage.paragraph}
-
-RULES:
-- Create exactly 10 questions.
-- Each question must have exactly 4 answer options.
-- Each question must have only one correct answer.
-- Questions must test understanding of the passage.
-- Do not ask questions about information that is not in the passage.
-- Avoid duplicate or nearly identical questions.
-- Use clear language appropriate for the passage difficulty.
-- Distribute correct answer positions across the four options.
-- Return valid JSON only.
-- Do not include Markdown or code fences.
-
-Use this exact JSON structure:
-{
-  "questions": [
-    {
-      "question": "Question text",
-      "options": ["Option A", "Option B", "Option C", "Option D"],
-      "correctAnswer": 0
-    }
-  ]
-}
-
-The correctAnswer must be the zero-based index of the correct option.
-`;
-
-    const aiResponse = await groq.chat.completions.create({
-      model: "openai/gpt-oss-120b",
-      messages: [{ role: "user", content: prompt }],
-      reasoning_effort: "low",
-      max_completion_tokens: 2500,
-      temperature: 0.5,
-    });
-
-    const content = aiResponse.choices?.[0]?.message?.content || "";
-    const parsed = parseAIJson(content);
-
-    const questions = parsed.questions;
-
-    if (!Array.isArray(questions) || questions.length !== 10) {
-      throw new Error("The generated quiz must contain exactly 10 questions.");
-    }
-
-    const validQuestions = questions.every((question) => {
-      return (
-        typeof question.question === "string" &&
-        question.question.trim().length > 0 &&
-        Array.isArray(question.options) &&
-        question.options.length === 4 &&
-        question.options.every(
-          (option) =>
-            typeof option === "string" && option.trim().length > 0
-        ) &&
-        Number.isInteger(question.correctAnswer) &&
-        question.correctAnswer >= 0 &&
-        question.correctAnswer <= 3
-      );
-    });
-
-    if (!validQuestions) {
-      throw new Error("The AI generated an invalid quiz format.");
-    }
+    const questions = await generateQuizQuestions(passage);
 
     // Save the quiz. The unique passage_id prevents duplicate quizzes.
     const savedQuiz = await pool.query(

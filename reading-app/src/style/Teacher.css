@@ -698,3 +698,15 @@
 .teacher-brand p {
   margin: 5px 0 0;
 }
+
+.teacher-remove-all {
+  margin-left: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.teacher-remove-all:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+

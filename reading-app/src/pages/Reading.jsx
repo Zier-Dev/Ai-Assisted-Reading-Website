@@ -1,5 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 
+import {
+  loadNaturalVoice,
+  isNaturalVoiceReady,
+  getNaturalSpeechUrl,
+} from "../naturalVoice";
+
 import "../style/Reading.css";
 import "../style/ReadingQuiz.css";
 import Header from "../components/Header";
@@ -19,63 +25,100 @@ import {
   X,
 } from "lucide-react";
 
-const RESPELL = {
+// Set to true to show the stressed syllable in CAPITALS (like GAR-den)
+const SHOW_STRESS = false;
+
+// Very simple respelling. Change any sound in this table.
+const SOUND = {
   // vowels
-  AA: "o", AE: "a", AH: "uh", AO: "aw", AW: "ow", AY: "ay",
-  EH: "eh", ER: "er", EY: "ey", IH: "ih", IY: "ee", OW: "oh",
-  OY: "oy", UH: "uu", UW: "oo",
+  AE: "a", AH: "u", AO: "aw", AW: "ow", AY: "ay",
+  EH: "e", ER: "er", EY: "ey", IH: "i", IY: "ee",
+  OW: "oh", OY: "oy", UH: "oo", UW: "oo",
   // consonants
-  B: "b", CH: "ch", D: "d", DH: "th", F: "f", G: "g", HH: "h",
+  B: "b", CH: "ch", D: "d", DH: "d", F: "f", G: "g", HH: "h",
   JH: "j", K: "k", L: "l", M: "m", N: "n", NG: "ng", P: "p",
   R: "r", S: "s", SH: "sh", T: "t", TH: "th", V: "v", W: "w",
   Y: "y", Z: "z", ZH: "zh",
 };
 
-const isVowelPhone = (phone) => /\d$/.test(phone);
+const baseOf = (phone) => (phone ? phone.replace(/\d/, "") : "");
+const isVowelPhone = (phone) => /\d$/.test(phone || "");
 
 function arpabetToRespelling(arpabet) {
   const phones = arpabet.toUpperCase().split(" ");
+  const units = []; // each: { text, vowel, stressed }
 
-  // Spell one sound, looking at the sound after it
-  const say = (i) => {
-    const base = phones[i].replace(/\d/, "");
-    const next = phones[i + 1]?.replace(/\d/, "");
+  // Step 1: turn each sound into simple letters
+  for (let i = 0; i < phones.length; i++) {
+    const phone = phones[i];
+    const base = baseOf(phone);
+    const next = baseOf(phones[i + 1]);
+    const isLast = i === phones.length - 1;
 
-    if (base === "AA") {
-      if (next === "R") return "a";   // car -> kar
-      if (!next) return "ah";         // spa -> spah
-      return "o";                     // on -> on, hot -> hot
+    // "-tion" / "-sion" endings: transmission -> syen
+    if (base === "SH" && phones[i + 1] === "AH0" && phones[i + 2] === "N") {
+      units.push({ text: "syen", vowel: true, stressed: false });
+      i += 2;
+      continue;
     }
-    if (base === "AO" && next === "R") return "o"; // for -> for, more -> mor
 
-    return RESPELL[base] || "";
-  };
+    // "-neous", "-ious" sound (ee + uh): simultaneously -> nyus
+    if (phone === "IY0" && phones[i + 1] === "AH0") {
+      const endsWord = i + 1 === phones.length - 1;
+      units.push({ text: endsWord ? "ya" : "yu", vowel: true, stressed: false });
+      i += 1;
+      continue;
+    }
 
+    let text;
+
+    if (base === "AH") {
+      // weak "uh": e in the middle (fosel), a at the end (sofa)
+      text = phone.endsWith("0") ? (isLast ? "a" : "e") : "u";
+    } else if (base === "AA") {
+      text = next === "R" ? "a" : isLast ? "ah" : "o"; // car, spa, hot
+    } else if (base === "AO") {
+      text = next === "R" ? "o" : "aw"; // for, dog
+    } else if (base === "Z") {
+      // z at the start or before a vowel, otherwise s (strategies -> stratejees)
+      text = i === 0 || isVowelPhone(phones[i + 1]) ? "z" : "s";
+    } else {
+      text = SOUND[base] || "";
+    }
+
+    units.push({
+      text,
+      vowel: isVowelPhone(phone),
+      stressed: phone.endsWith("1"),
+    });
+  }
+
+  // Step 2: cut into syllables
   const vowelAt = [];
-  phones.forEach((phone, i) => {
-    if (isVowelPhone(phone)) vowelAt.push(i);
+  units.forEach((unit, i) => {
+    if (unit.vowel) vowelAt.push(i);
   });
 
-  if (vowelAt.length === 0) return phones.map((_, i) => say(i)).join("");
+  if (vowelAt.length === 0) return units.map((u) => u.text).join("");
 
-  // Decide where each syllable ends
   const cuts = [0];
   for (let n = 0; n < vowelAt.length - 1; n++) {
     const v = vowelAt[n];
-    const gap = vowelAt[n + 1] - v - 1; // consonants between the vowels
-    cuts.push(gap <= 1 && phones[v + 1] !== "R" ? v + 1 : v + 2);
+    const gap = vowelAt[n + 1] - v - 1; // sounds between the two vowels
+    const rFollows = units[v + 1]?.text === "r";
+    cuts.push(gap <= 1 && !rFollows ? v + 1 : v + 2);
   }
-  cuts.push(phones.length);
+  cuts.push(units.length);
 
+  // Step 3: join the syllables with dashes
   const syllables = [];
   for (let i = 0; i < cuts.length - 1; i++) {
-    let text = "";
-    for (let j = cuts[i]; j < cuts[i + 1]; j++) text += say(j);
+    const part = units.slice(cuts[i], cuts[i + 1]);
+    let text = part.map((u) => u.text).join("");
 
-    const stressed = phones
-      .slice(cuts[i], cuts[i + 1])
-      .some((p) => p.endsWith("1"));
-    if (stressed && vowelAt.length > 1) text = text.toUpperCase();
+    if (SHOW_STRESS && vowelAt.length > 1 && part.some((u) => u.stressed)) {
+      text = text.toUpperCase();
+    }
 
     syllables.push(text);
   }
@@ -210,6 +253,10 @@ function Reading({ user, token, onLogout }) {
     };
   }, [API_URL, userId, user?.role]);
 
+  useEffect(() => {
+  loadNaturalVoice().catch(() => {});
+}, []);
+
   // Stop speech when leaving the page
   useEffect(() => {
     return () => {
@@ -226,27 +273,102 @@ useEffect(() => {
   });
 }, [started]);
 
-  const stopSpeech = () => {
-    window.speechSynthesis.cancel();
-    setSpeaking(false);
-    setActiveWord(null);
-  };
+ const audioRef = useRef(null);
+const speakToken = useRef(0);
 
-  const speakAll = () => {
-    if (!paragraph) return;
+const stopSpeech = () => {
+  speakToken.current += 1; // cancels anything still being generated
+  window.speechSynthesis.cancel();
+  if (audioRef.current) {
+    audioRef.current.pause();
+    audioRef.current = null;
+  }
+  setSpeaking(false);
+  setActiveWord(null);
+};
 
-    stopSpeech();
+// Plays one audio file and waits until it ends
+const playUrl = (url) =>
+  new Promise((resolve) => {
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    audio.onended = resolve;
+    audio.onerror = resolve;
+    audio.play().catch(resolve);
+  });
 
-    const utterance = new SpeechSynthesisUtterance(paragraph);
+// Speaks a word or short text (natural voice if ready, else browser voice)
+const speakWord = async (text, onDone) => {
+  const token = speakToken.current;
 
+  const browserVoice = () => {
+    const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = speed;
-
-    utterance.onstart = () => setSpeaking(true);
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-
+    utterance.onend = () => onDone?.();
+    utterance.onerror = () => onDone?.();
     window.speechSynthesis.speak(utterance);
   };
+
+  if (!isNaturalVoiceReady()) {
+    browserVoice();
+    return;
+  }
+
+  try {
+    const url = await getNaturalSpeechUrl(text, speed);
+    if (token !== speakToken.current) return;
+    await playUrl(url);
+    if (token === speakToken.current) onDone?.();
+  } catch {
+    if (token === speakToken.current) browserVoice();
+  }
+};
+
+const speakAll = async () => {
+  if (!paragraph) return;
+
+  stopSpeech();
+  const token = speakToken.current;
+
+  // Natural voice, one sentence at a time
+  if (isNaturalVoiceReady()) {
+    try {
+      const sentences = (paragraph.match(/[^.!?]+[.!?]*\s*/g) || [paragraph])
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      setSpeaking(true);
+      let next = getNaturalSpeechUrl(sentences[0], speed);
+
+      for (let i = 0; i < sentences.length; i++) {
+        const url = await next;
+        if (token !== speakToken.current) return;
+
+        // Prepare the next sentence while this one plays
+        if (i + 1 < sentences.length) {
+          next = getNaturalSpeechUrl(sentences[i + 1], speed);
+        }
+
+        await playUrl(url);
+        if (token !== speakToken.current) return;
+      }
+
+      setSpeaking(false);
+      return;
+    } catch {
+      if (token !== speakToken.current) return;
+      // fall through to the browser voice below
+    }
+  }
+
+  // Browser voice (fallback)
+  const utterance = new SpeechSynthesisUtterance(paragraph);
+  utterance.rate = speed;
+  utterance.onstart = () => setSpeaking(true);
+  utterance.onend = () => setSpeaking(false);
+  utterance.onerror = () => setSpeaking(false);
+  window.speechSynthesis.speak(utterance);
+};
 
   
 
@@ -269,21 +391,15 @@ const handleWordClick = (word, index) => {
 });
 
   const utterance = new SpeechSynthesisUtterance(clean);
-  utterance.rate = speed;
-  utterance.onend = () => setActiveWord(null);
-  utterance.onerror = () => setActiveWord(null);
+  speakWord(clean, () => setActiveWord(null));
   window.speechSynthesis.speak(utterance);
 };
 
 // Replay button inside the popup
 const playWordAudio = () => {
   if (!wordInfo) return;
-
   stopSpeech();
-
-  const utterance = new SpeechSynthesisUtterance(wordInfo.word);
-  utterance.rate = speed;
-  window.speechSynthesis.speak(utterance);
+  speakWord(wordInfo.word);
 };
 
   // Mark the current passage as read in the database.
