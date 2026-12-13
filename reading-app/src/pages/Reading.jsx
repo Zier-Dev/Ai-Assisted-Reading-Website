@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 import "../style/Reading.css";
 import "../style/ReadingQuiz.css";
 import Header from "../components/Header";
+
 
 import {
   Settings,
@@ -15,7 +16,72 @@ import {
   Rabbit,
   Play,
   Ban,
+  X,
 } from "lucide-react";
+
+const RESPELL = {
+  // vowels
+  AA: "o", AE: "a", AH: "uh", AO: "aw", AW: "ow", AY: "ay",
+  EH: "eh", ER: "er", EY: "ey", IH: "ih", IY: "ee", OW: "oh",
+  OY: "oy", UH: "uu", UW: "oo",
+  // consonants
+  B: "b", CH: "ch", D: "d", DH: "th", F: "f", G: "g", HH: "h",
+  JH: "j", K: "k", L: "l", M: "m", N: "n", NG: "ng", P: "p",
+  R: "r", S: "s", SH: "sh", T: "t", TH: "th", V: "v", W: "w",
+  Y: "y", Z: "z", ZH: "zh",
+};
+
+const isVowelPhone = (phone) => /\d$/.test(phone);
+
+function arpabetToRespelling(arpabet) {
+  const phones = arpabet.toUpperCase().split(" ");
+
+  // Spell one sound, looking at the sound after it
+  const say = (i) => {
+    const base = phones[i].replace(/\d/, "");
+    const next = phones[i + 1]?.replace(/\d/, "");
+
+    if (base === "AA") {
+      if (next === "R") return "a";   // car -> kar
+      if (!next) return "ah";         // spa -> spah
+      return "o";                     // on -> on, hot -> hot
+    }
+    if (base === "AO" && next === "R") return "o"; // for -> for, more -> mor
+
+    return RESPELL[base] || "";
+  };
+
+  const vowelAt = [];
+  phones.forEach((phone, i) => {
+    if (isVowelPhone(phone)) vowelAt.push(i);
+  });
+
+  if (vowelAt.length === 0) return phones.map((_, i) => say(i)).join("");
+
+  // Decide where each syllable ends
+  const cuts = [0];
+  for (let n = 0; n < vowelAt.length - 1; n++) {
+    const v = vowelAt[n];
+    const gap = vowelAt[n + 1] - v - 1; // consonants between the vowels
+    cuts.push(gap <= 1 && phones[v + 1] !== "R" ? v + 1 : v + 2);
+  }
+  cuts.push(phones.length);
+
+  const syllables = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    let text = "";
+    for (let j = cuts[i]; j < cuts[i + 1]; j++) text += say(j);
+
+    const stressed = phones
+      .slice(cuts[i], cuts[i + 1])
+      .some((p) => p.endsWith("1"));
+    if (stressed && vowelAt.length > 1) text = text.toUpperCase();
+
+    syllables.push(text);
+  }
+
+  return syllables.join("-");
+}
 
 function Reading({ user, token, onLogout }) {
   const API_URL = (
@@ -40,6 +106,7 @@ function Reading({ user, token, onLogout }) {
   const [passageId, setPassageId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [wordInfo, setWordInfo] = useState(null);
 
   // Assessment mode and activity selection
   const [showActivityModal, setShowActivityModal] = useState(user?.role === "Student");
@@ -150,6 +217,15 @@ function Reading({ user, token, onLogout }) {
     };
   }, []);
 
+  const dictRef = useRef(null);
+
+useEffect(() => {
+  if (!started) return;
+  import("cmu-pronouncing-dictionary").then((m) => {
+    dictRef.current = m.dictionary;
+  });
+}, [started]);
+
   const stopSpeech = () => {
     window.speechSynthesis.cancel();
     setSpeaking(false);
@@ -172,24 +248,43 @@ function Reading({ user, token, onLogout }) {
     window.speechSynthesis.speak(utterance);
   };
 
-  const handleWordClick = (word, index) => {
-    const clean = word.replace(/[^\w'-]/g, "");
+  
 
-    if (!clean) return;
+const handleWordClick = (word, index) => {
+  const clean = word.replace(/[^\w'-]/g, "");
 
-    stopSpeech();
+  if (!clean) return;
 
-    setActiveWord(index);
+  stopSpeech();
+  setActiveWord(index);
 
-    const utterance = new SpeechSynthesisUtterance(clean);
+  // Instant lookup (case-insensitive)
+  const key = clean.toLowerCase().replace(/'s$/, "");
+  const arpabet = dictRef.current?.[key];
 
-    utterance.rate = speed;
+ setWordInfo({
+  word: clean,
+  phonetic: arpabet ? arpabetToRespelling(arpabet) : "",
+  notFound: !arpabet,
+});
 
-    utterance.onend = () => setActiveWord(null);
-    utterance.onerror = () => setActiveWord(null);
+  const utterance = new SpeechSynthesisUtterance(clean);
+  utterance.rate = speed;
+  utterance.onend = () => setActiveWord(null);
+  utterance.onerror = () => setActiveWord(null);
+  window.speechSynthesis.speak(utterance);
+};
 
-    window.speechSynthesis.speak(utterance);
-  };
+// Replay button inside the popup
+const playWordAudio = () => {
+  if (!wordInfo) return;
+
+  stopSpeech();
+
+  const utterance = new SpeechSynthesisUtterance(wordInfo.word);
+  utterance.rate = speed;
+  window.speechSynthesis.speak(utterance);
+};
 
   // Mark the current passage as read in the database.
   async function markCurrentPassageAsRead() {
@@ -331,6 +426,7 @@ function Reading({ user, token, onLogout }) {
   // Cancel the current reading and go back to choosing a difficulty.
 const handleCancelReading = () => {
   stopSpeech();
+  setWordInfo(null);  
   setStarted(false);
   setParagraph("");
   setPassageId(null);
@@ -354,6 +450,7 @@ const handleCancelReading = () => {
       setError("");
 
       stopSpeech();
+      setWordInfo(null);  
 
       // IMPORTANT: GET the quiz using the passage ID.
       const response = await apiFetch(
@@ -724,6 +821,8 @@ const handleCancelReading = () => {
               {assignedAssessment?.paragraph}
             </div>
 
+
+
             <div className="reading-actions">
               <button
                 className="start-button"
@@ -832,6 +931,39 @@ const handleCancelReading = () => {
                 </span>
               ))}
             </div>
+
+    {wordInfo && (
+  <div className="word-popup" role="dialog" aria-label="Word pronunciation">
+    <button
+      type="button"
+      className="word-popup-close"
+      onClick={() => setWordInfo(null)}
+      aria-label="Close"
+    >
+      <X size={16} />
+    </button>
+
+    <h3>{wordInfo.word}</h3>
+
+    {wordInfo.phonetic && (
+      <p className="word-popup-phonetic">{wordInfo.phonetic}</p>
+    )}
+
+    {wordInfo.notFound && (
+      <p className="word-popup-muted">No phonetic spelling for this word.</p>
+    )}
+
+    <button
+      type="button"
+      className="word-popup-play"
+      onClick={playWordAudio}
+    >
+      <Play size={15} /> Hear it again
+    </button>
+  </div>
+)}
+
+            {error && <p className="error-message">{error}</p>}
 
             {error && <p className="error-message">{error}</p>}
 

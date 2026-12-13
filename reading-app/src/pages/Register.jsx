@@ -33,7 +33,7 @@ function Register({ onGoToLogin }) {
         },
         body: JSON.stringify({
           user: name.trim(),
-          full_name: fullName.trim(),
+          full_name: fullName.trim().toUpperCase(),
           password,
           role: "Student",
         }),

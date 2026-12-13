@@ -44,10 +44,6 @@ const allowedOrigins = [
 ];
 
 
-app.use((req, res, next) => {
-  console.log(req.method, req.url, "origin:", req.headers.origin);
-  next();
-});
 
 app.use(
   cors({

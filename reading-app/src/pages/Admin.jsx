@@ -180,7 +180,7 @@ const fetchUsers = async () => {
         },
         body: JSON.stringify({
           user: name.trim(),
-          full_name: fullName.trim(),
+          full_name: fullName.trim().toUpperCase(),
           password: password,
           role: role,
         }),

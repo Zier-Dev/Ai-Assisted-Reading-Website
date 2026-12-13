@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "cmu-pronouncing-dictionary": "^3.0.0",
     "groq-sdk": "^1.6.0",
     "lucide-react": "^1.59.0",
     "react": "^19.2.8",
