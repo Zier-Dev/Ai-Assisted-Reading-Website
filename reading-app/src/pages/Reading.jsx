@@ -4,6 +4,9 @@ import {
   loadNaturalVoice,
   isNaturalVoiceReady,
   getNaturalSpeechUrl,
+  preloadNaturalSpeech,
+  preloadPassageWords,
+  cancelBackgroundSpeech,
 } from "../naturalVoice";
 
 import "../style/Reading.css";
@@ -31,9 +34,9 @@ const SHOW_STRESS = false;
 // Very simple respelling. Change any sound in this table.
 const SOUND = {
   // vowels
-  AE: "a", AH: "u", AO: "aw", AW: "ow", AY: "ay",
+  AE: "a", AH: "ah", AO: "o", AW: "aw", AY: "ay",
   EH: "e", ER: "er", EY: "ey", IH: "i", IY: "ee",
-  OW: "oh", OY: "oy", UH: "oo", UW: "oo",
+  OW: "oh", OY: "oy", UH: "u", UW: "oo",
   // consonants
   B: "b", CH: "ch", D: "d", DH: "d", F: "f", G: "g", HH: "h",
   JH: "j", K: "k", L: "l", M: "m", N: "n", NG: "ng", P: "p",
@@ -72,19 +75,18 @@ function arpabetToRespelling(arpabet) {
 
     let text;
 
-    if (base === "AH") {
-      // weak "uh": e in the middle (fosel), a at the end (sofa)
-      text = phone.endsWith("0") ? (isLast ? "a" : "e") : "u";
-    } else if (base === "AA") {
-      text = next === "R" ? "a" : isLast ? "ah" : "o"; // car, spa, hot
-    } else if (base === "AO") {
-      text = next === "R" ? "o" : "aw"; // for, dog
-    } else if (base === "Z") {
-      // z at the start or before a vowel, otherwise s (strategies -> stratejees)
-      text = i === 0 || isVowelPhone(phones[i + 1]) ? "z" : "s";
-    } else {
-      text = SOUND[base] || "";
-    }
+if (base === "AH") {
+  const weak = phone.endsWith("0");
+  // weak "uh": a at the start or end (about, sofa), e in the middle (fosel)
+  text = weak ? (i === 0 || isLast ? "a" : "e") : "ah";
+} else if (base === "AA") {
+  text = next === "R" ? "a" : isLast ? "ah" : "o"; // car, spa, hot
+} else if (base === "Z") {
+  // z at the start or before a vowel, otherwise s (strategies -> stratejees)
+  text = i === 0 || isVowelPhone(phones[i + 1]) ? "z" : "s";
+} else {
+  text = SOUND[base] || "";
+}
 
     units.push({
       text,
@@ -259,68 +261,149 @@ function Reading({ user, token, onLogout }) {
 
   // Stop speech when leaving the page
   useEffect(() => {
-    return () => {
-      window.speechSynthesis.cancel();
-    };
-  }, []);
+  return () => {
+    speakToken.current += 1;
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+  };
+}, []);
 
   const dictRef = useRef(null);
 
-useEffect(() => {
-  if (!started) return;
+  useEffect(() => {
   import("cmu-pronouncing-dictionary").then((m) => {
     dictRef.current = m.dictionary;
   });
-}, [started]);
+}, []);
 
- const audioRef = useRef(null);
+useEffect(() => {
+  if (!started || !paragraph) return;
+
+  splitSentences(paragraph).forEach((sentence) =>
+    preloadNaturalSpeech(sentence, 1)
+  );
+  preloadPassageWords(paragraph, 1);
+
+  return () => cancelBackgroundSpeech();
+}, [started, paragraph]);
+
+
+const audioRef = useRef(null);
 const speakToken = useRef(0);
 
 const stopSpeech = () => {
-  speakToken.current += 1; // cancels anything still being generated
+  speakToken.current += 1;
   window.speechSynthesis.cancel();
+
   if (audioRef.current) {
     audioRef.current.pause();
+    audioRef.current.currentTime = 0;
     audioRef.current = null;
   }
+
   setSpeaking(false);
   setActiveWord(null);
 };
 
-// Plays one audio file and waits until it ends
+const changeSpeed = (newSpeed) => {
+  stopSpeech();
+  setSpeed(newSpeed);
+};
+
+
+const splitSentences = (text) =>
+  (text.match(/[^.!?]+[.!?]*\s*/g) || [text])
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+
+// Preload the first sentence whenever a new passage is loaded.
+useEffect(() => {
+  if (!paragraph) return;
+
+  let cancelled = false;
+
+  const sentences = splitSentences(paragraph);
+
+  if (!sentences.length) return;
+
+  loadNaturalVoice()
+    .then(() => {
+      if (!cancelled) {
+        preloadNaturalSpeech(sentences[0], speed);
+      }
+    })
+    .catch((err) => {
+      console.error("Voice initialization error:", err);
+    });
+
+  return () => {
+    cancelled = true;
+  };
+}, [paragraph, speed]);
+
+
+// Play NaturalVoice audio
+
 const playUrl = (url) =>
   new Promise((resolve) => {
     const audio = new Audio(url);
+    audio.playbackRate = speed; 
     audioRef.current = audio;
-    audio.onended = resolve;
-    audio.onerror = resolve;
-    audio.play().catch(resolve);
+
+    let finished = false;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+
+      audio.onended = null;
+      audio.onerror = null;
+      audio.onpause = null;
+
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+      }
+
+      resolve();
+    };
+
+    audio.onended = finish;
+    audio.onerror = finish;
+    audio.onpause = finish;
+
+    audio.play().catch(finish);
   });
 
-// Speaks a word or short text (natural voice if ready, else browser voice)
+
+const browserSpeak = (text, onDone) => {
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = speed;
+  utterance.onend = () => onDone?.();
+  utterance.onerror = () => onDone?.();
+  window.speechSynthesis.speak(utterance);
+};
+
 const speakWord = async (text, onDone) => {
   const token = speakToken.current;
 
-  const browserVoice = () => {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = speed;
-    utterance.onend = () => onDone?.();
-    utterance.onerror = () => onDone?.();
-    window.speechSynthesis.speak(utterance);
-  };
-
+  // Piper still downloading: speak right away with the browser voice
   if (!isNaturalVoiceReady()) {
-    browserVoice();
+    browserSpeak(text, onDone);
     return;
   }
 
   try {
     const url = await getNaturalSpeechUrl(text, speed);
     if (token !== speakToken.current) return;
+
     await playUrl(url);
     if (token === speakToken.current) onDone?.();
-  } catch {
-    if (token === speakToken.current) browserVoice();
+  } catch (err) {
+    console.error("NaturalVoice playback error:", err);
+    if (token === speakToken.current) browserSpeak(text, onDone);
   }
 };
 
@@ -328,46 +411,50 @@ const speakAll = async () => {
   if (!paragraph) return;
 
   stopSpeech();
+
   const token = speakToken.current;
+  const sentences = splitSentences(paragraph);
 
-  // Natural voice, one sentence at a time
-  if (isNaturalVoiceReady()) {
-    try {
-      const sentences = (paragraph.match(/[^.!?]+[.!?]*\s*/g) || [paragraph])
-        .map((s) => s.trim())
-        .filter(Boolean);
+  const useBrowserVoice = () => {
+    setSpeaking(true);
+    browserSpeak(paragraph, () => setSpeaking(false));
+  };
 
-      setSpeaking(true);
-      let next = getNaturalSpeechUrl(sentences[0], speed);
-
-      for (let i = 0; i < sentences.length; i++) {
-        const url = await next;
-        if (token !== speakToken.current) return;
-
-        // Prepare the next sentence while this one plays
-        if (i + 1 < sentences.length) {
-          next = getNaturalSpeechUrl(sentences[i + 1], speed);
-        }
-
-        await playUrl(url);
-        if (token !== speakToken.current) return;
-      }
-
-      setSpeaking(false);
-      return;
-    } catch {
-      if (token !== speakToken.current) return;
-      // fall through to the browser voice below
-    }
+  if (!isNaturalVoiceReady()) {
+    useBrowserVoice();
+    return;
   }
 
-  // Browser voice (fallback)
-  const utterance = new SpeechSynthesisUtterance(paragraph);
-  utterance.rate = speed;
-  utterance.onstart = () => setSpeaking(true);
-  utterance.onend = () => setSpeaking(false);
-  utterance.onerror = () => setSpeaking(false);
-  window.speechSynthesis.speak(utterance);
+  let fellBack = false;
+
+  try {
+    setSpeaking(true);
+
+    let next = getNaturalSpeechUrl(sentences[0], speed);
+
+    for (let i = 0; i < sentences.length; i++) {
+      const url = await next;
+      if (token !== speakToken.current) return;
+
+      if (i + 1 < sentences.length) {
+        next = getNaturalSpeechUrl(sentences[i + 1], speed);
+      }
+
+      await playUrl(url);
+      if (token !== speakToken.current) return;
+    }
+  } catch (err) {
+    console.error("NaturalVoice reading error:", err);
+
+    if (token === speakToken.current) {
+      fellBack = true;
+      useBrowserVoice();
+    }
+  } finally {
+    if (!fellBack && token === speakToken.current) {
+      setSpeaking(false);
+    }
+  }
 };
 
   
@@ -380,20 +467,19 @@ const handleWordClick = (word, index) => {
   stopSpeech();
   setActiveWord(index);
 
-  // Instant lookup (case-insensitive)
   const key = clean.toLowerCase().replace(/'s$/, "");
   const arpabet = dictRef.current?.[key];
 
- setWordInfo({
-  word: clean,
-  phonetic: arpabet ? arpabetToRespelling(arpabet) : "",
-  notFound: !arpabet,
-});
+  setWordInfo({
+    word: clean,
+    phonetic: arpabet ? arpabetToRespelling(arpabet) : "",
+    notFound: !arpabet,
+  });
 
-  const utterance = new SpeechSynthesisUtterance(clean);
   speakWord(clean, () => setActiveWord(null));
-  window.speechSynthesis.speak(utterance);
 };
+
+
 
 // Replay button inside the popup
 const playWordAudio = () => {
@@ -1014,21 +1100,21 @@ const handleCancelReading = () => {
 
               <button
                 className={`speed-tap ${speed === 0.6 ? "active" : ""}`}
-                onClick={() => setSpeed(0.6)}
+                onClick={() => changeSpeed(0.6)}
               >
                <Snail size={15}></Snail> Slow
               </button>
 
               <button
                 className={`speed-tap ${speed === 1.0 ? "active" : ""}`}
-                onClick={() => setSpeed(1.0)}
+                onClick={() => changeSpeed(1.0)}
               >
                 <Turtle size={15}></Turtle> Normal
               </button>
 
               <button
                 className={`speed-tap ${speed === 1.5 ? "active" : ""}`}
-                onClick={() => setSpeed(1.5)}
+                onClick={() => changeSpeed(1.5)}
               >
                 <Rabbit size={15}></Rabbit> Fast
               </button>

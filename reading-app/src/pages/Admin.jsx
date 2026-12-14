@@ -65,6 +65,13 @@ const AdminDashboard = ({ user, token, onLogout, onSessionExpired }) => {
   const [filterSection, setFilterSection] = useState("All");
   const [cleanupLoading, setCleanupLoading] = useState(false);
 
+  const [editUsername, setEditUsername] = useState("");
+  const [editFullName, setEditFullName] = useState("");
+  const [editPassword, setEditPassword] = useState("");
+  const [showEditPassword, setShowEditPassword] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+
 
 
   useEffect(() => {
@@ -118,11 +125,74 @@ const fetchUsers = async () => {
     ),
   ].sort();
 
-  // ================= VIEW USER =================
-  const handleViewUser = (selectedUser) => {
-    setSelectedUser(selectedUser);
-    setIsOpen(true);
-  };
+ // ================= VIEW USER =================
+const handleViewUser = (userToView) => {
+  setSelectedUser(userToView);
+  setEditUsername(userToView.user || "");
+  setEditFullName(userToView.full_name || "");
+  setEditPassword("");
+  setShowEditPassword(false);
+  setEditError("");
+  setIsOpen(true);
+};
+
+// ================= SAVE USER CHANGES =================
+const handleSaveUser = async (event) => {
+  event.preventDefault();
+
+  if (!selectedUser) return;
+
+  const userId = selectedUser.user_id || selectedUser.id;
+  const username = editUsername.trim();
+  const fullNameValue = editFullName.trim().toUpperCase();
+
+  if (!username || !fullNameValue) {
+    setEditError("Username and full name are required.");
+    return;
+  }
+
+  setEditSaving(true);
+  setEditError("");
+
+  try {
+    const response = await fetch(`${API_URL}/api/users/${userId}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        user: username,
+        full_name: fullNameValue,
+        password: editPassword, // blank keeps the current password
+      }),
+    });
+
+    if (response.status === 401) {
+      onSessionExpired?.();
+      return;
+    }
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to update user");
+    }
+
+    setIsOpen(false);
+    setSelectedUser(null);
+    setEditPassword("");
+
+    await fetchUsers();
+
+    alert("User updated successfully!");
+  } catch (error) {
+    console.error("Edit user error:", error);
+    setEditError(error.message || "Cannot connect to server");
+  } finally {
+    setEditSaving(false);
+  }
+};
 
   // ================= DELETE USER =================
   const handleDeleteUser = async (userId) => {
@@ -511,52 +581,94 @@ const fetchUsers = async () => {
           )}
         </div>
 
-        {/* ================= VIEW USER MODAL ================= */}
-        <ModalView isOpen={isOpen} onClose={() => setIsOpen(false)}>
-          {selectedUser && (
-            <div className="modal-view">
-              <h2>User Details</h2>
+            {/* ================= VIEW / EDIT USER MODAL ================= */}
+    <ModalView isOpen={isOpen} onClose={() => !editSaving && setIsOpen(false)}>
+      {selectedUser && (
+        <form className="modal-view edit-user-form" onSubmit={handleSaveUser}>
+          <h2>User Details</h2>
 
-              <table className="modal-table">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Username</th>
-                    <th>Full Name</th>
-                    <th>Role</th>
-                  </tr>
-                </thead>
+          <div className="edit-user-meta">
+            <span>ID: {selectedUser.user_id || selectedUser.id}</span>
 
-                <tbody>
-                  <tr>
-                    <td>{selectedUser.user_id || selectedUser.id}</td>
-                    <td>{selectedUser.user || selectedUser.username}</td>
-                    <td>{selectedUser.full_name || selectedUser.name}</td>
-                    <td>{selectedUser.role}</td>
-                  </tr>
-                </tbody>
-              </table>
+            <span className={`role-badge ${selectedUser.role.toLowerCase()}`}>
+              {selectedUser.role}
+            </span>
+
+            {selectedUser.section && <span>Section: {selectedUser.section}</span>}
+          </div>
+
+          <label>
+            Full Name
+            <input
+              type="text"
+              value={editFullName}
+              onChange={(event) => setEditFullName(event.target.value)}
+              disabled={editSaving}
+            />
+          </label>
+
+          <label>
+            Username
+            <input
+              type="text"
+              value={editUsername}
+              onChange={(event) => setEditUsername(event.target.value)}
+              disabled={editSaving}
+            />
+          </label>
+
+          <label>
+            New Password
+            <div className="password-row">
+              <input
+                type={showEditPassword ? "text" : "password"}
+                placeholder="Leave blank to keep the current password"
+                autoComplete="new-password"
+                value={editPassword}
+                onChange={(event) => setEditPassword(event.target.value)}
+                disabled={editSaving}
+              />
 
               <button
-                className="delete-btn"
-                onClick={() =>
-                  handleDeleteUser(
-                    selectedUser.user_id || selectedUser.id
-                  )
-                }
+                type="button"
+                className="show-password-btn"
+                onClick={() => setShowEditPassword((current) => !current)}
               >
-                Delete User
-              </button>
-
-              <button
-                className="close-btn"
-                onClick={() => setIsOpen(false)}
-              >
-                Close
+                {showEditPassword ? "Hide" : "Show"}
               </button>
             </div>
-          )}
-        </ModalView>
+          </label>
+
+          {editError && <div className="error-message">{editError}</div>}
+
+          <div className="edit-user-actions">
+            <button type="submit" className="save-btn" disabled={editSaving}>
+              {editSaving ? "Saving..." : "Save Changes"}
+            </button>
+
+            <button
+              type="button"
+              className="delete-btn"
+              onClick={() =>
+                handleDeleteUser(selectedUser.user_id || selectedUser.id)
+              }
+              disabled={editSaving}
+            >
+              Delete User
+            </button>
+
+            <button
+              type="button"
+              className="close-btn"
+              onClick={() => setIsOpen(false)}
+              disabled={editSaving}
+            >
+              Close
+            </button>
+          </div>
+        </form>
+      )}
+    </ModalView>
 
         {/* ================= ADD USER MODAL ================= */}
         <ModalView1

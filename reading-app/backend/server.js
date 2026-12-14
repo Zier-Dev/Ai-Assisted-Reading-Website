@@ -398,25 +398,134 @@ app.post("/api/register", async (req, res) => {
 // REQUIRE LOGIN FOR ALL REMAINING API ROUTES
 app.use("/api", requireAuth);
 
-// DELETE USER
-app.delete("/api/users/:id", async (req, res) => {
+
+// EDIT USER (admin only): username, full name, and optionally a new password
+app.put("/api/users/:id", requireRole("Admin"), async (req, res) => {
+  const userId = Number(req.params.id);
+
+  const username =
+    typeof req.body.user === "string" ? req.body.user.trim() : "";
+  const fullName =
+    typeof req.body.full_name === "string" ? req.body.full_name.trim() : "";
+  const password =
+    typeof req.body.password === "string" ? req.body.password : "";
+
+  if (!isValidId(userId)) {
+    return res.status(400).json({ error: "Invalid user ID." });
+  }
+
+  if (!username || !fullName) {
+    return res
+      .status(400)
+      .json({ error: "Username and full name are required." });
+  }
+
   try {
-    const result = await pool.query(
-      "DELETE FROM public.users WHERE user_id = $1 RETURNING user_id",
-      [req.params.id]
+    // The username must not belong to someone else
+    const duplicate = await pool.query(
+      'SELECT user_id FROM public.users WHERE LOWER("user") = LOWER($1) AND user_id <> $2',
+      [username, userId]
     );
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: "User not found" });
+    if (duplicate.rowCount > 0) {
+      return res.status(400).json({ error: "Username is already taken." });
     }
 
-    res.json({ message: "User deleted successfully" });
+    let result;
+
+    if (password) {
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      result = await pool.query(
+        `UPDATE public.users
+         SET "user" = $1, full_name = $2, password = $3
+         WHERE user_id = $4
+         RETURNING user_id, "user", full_name, role, section`,
+        [username, fullName, hashedPassword, userId]
+      );
+    } else {
+      result = await pool.query(
+        `UPDATE public.users
+         SET "user" = $1, full_name = $2
+         WHERE user_id = $3
+         RETURNING user_id, "user", full_name, role, section`,
+        [username, fullName, userId]
+      );
+    }
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "User not found." });
+    }
+
+    res.json({
+      message: "User updated successfully.",
+      user: result.rows[0],
+    });
   } catch (error) {
-    console.error("Delete user error:", error);
-    res.status(500).json({ error: error.message });
+    console.error("Edit user error:", error);
+    res.status(500).json({ error: "Failed to update user." });
   }
 });
 
+// DELETE USER
+app.delete("/api/users/:id", requireRole("Admin"), async (req, res) => {
+  const userId = Number(req.params.id);
+
+  if (!isValidId(userId)) {
+    return res.status(400).json({ error: "Invalid user ID." });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // If this user is a teacher: their students lose the teacher and the section
+    await client.query(
+      `UPDATE public.users
+       SET teacher_id = NULL,
+           section = NULL
+       WHERE teacher_id = $1`,
+      [userId]
+    );
+
+    // A teacher's assessments (and their assignments to students) go too
+    await client.query(
+      `DELETE FROM public.student_assessments
+       WHERE assessment_id IN (
+         SELECT assessment_id
+         FROM public.assessments
+         WHERE teacher_id = $1
+       )`,
+      [userId]
+    );
+
+    await client.query(
+      "DELETE FROM public.assessments WHERE teacher_id = $1",
+      [userId]
+    );
+
+    const result = await client.query(
+      "DELETE FROM public.users WHERE user_id = $1 RETURNING user_id",
+      [userId]
+    );
+
+    if (result.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    await client.query("COMMIT");
+
+    res.json({ message: "User deleted successfully" });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Delete user error:", error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    client.release();
+  }
+});
 // =====================================================
 // TEACHERS AND STUDENT ASSIGNMENT
 // =====================================================
