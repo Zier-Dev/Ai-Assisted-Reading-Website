@@ -647,7 +647,7 @@ app.put("/api/students/:id/teacher", async (req, res) => {
 // =====================================================
 
 app.post("/api/generate-reading", async (req, res) => {
-  const { difficulty, student_id } = req.body;
+  const { difficulty, student_id, regenerate = false } = req.body;
   const studentId = Number(student_id);
 
   try {
@@ -676,32 +676,35 @@ app.post("/api/generate-reading", async (req, res) => {
       });
     }
 
-    const unreadResult = await pool.query(
-      `SELECT rp.passage_id, rp.difficulty, rp.paragraph
-       FROM public.reading_passages rp
-       WHERE rp.difficulty = $1
-         AND NOT EXISTS (
-           SELECT 1
-           FROM public.student_passage_reads spr
-           WHERE spr.student_id = $2
-             AND spr.passage_id = rp.passage_id
-         )
-       ORDER BY rp.passage_id ASC
-       LIMIT 1`,
-      [difficulty, studentId]
-    );
+    // Only retrieve an existing unread passage during normal generation.
+if (!regenerate) {
+  const unreadResult = await pool.query(
+    `SELECT rp.passage_id, rp.difficulty, rp.paragraph
+     FROM public.reading_passages rp
+     WHERE rp.difficulty = $1
+       AND NOT EXISTS (
+         SELECT 1
+         FROM public.student_passage_reads spr
+         WHERE spr.student_id = $2
+           AND spr.passage_id = rp.passage_id
+       )
+     ORDER BY rp.passage_id ASC
+     LIMIT 1`,
+    [difficulty, studentId]
+  );
 
-    if (unreadResult.rows.length > 0) {
-      const passage = unreadResult.rows[0];
+  if (unreadResult.rows.length > 0) {
+    const passage = unreadResult.rows[0];
 
-      return res.json({
-        success: true,
-        source: "database",
-        passage_id: passage.passage_id,
-        difficulty: passage.difficulty,
-        paragraph: passage.paragraph,
-      });
-    }
+    return res.json({
+      success: true,
+      source: "database",
+      passage_id: passage.passage_id,
+      difficulty: passage.difficulty,
+      paragraph: passage.paragraph,
+    });
+  }
+}
 
     const existingResult = await pool.query(
       `SELECT passage_id, difficulty, paragraph
@@ -768,6 +771,18 @@ GENERAL REQUIREMENTS:
 - Avoid repeating the same opening sentence or topic unnecessarily.
 - Strictly follow the selected difficulty level.
 
+PREVIOUSLY GENERATED PASSAGES - DO NOT REPEAT:
+
+${previousPassagesText}
+
+STRICT ORIGINALITY REQUIREMENTS:
+- Create a completely different passage from all previously generated passages.
+- Do not simply change character names, locations, objects, or a few words.
+- Do not reuse the same story structure, plot, sequence of events, or central idea.
+- Avoid repeating the same topic or scenario.
+- Choose a fresh subject, setting, characters, and storyline.
+- The passage must feel like an entirely new reading experience.
+
 Selected difficulty: ${difficulty}
 
 Return ONLY the reading passage.
@@ -789,9 +804,28 @@ Return ONLY the reading passage.
 
       if (!candidate) continue;
 
+      function isSimilarPassage(text1, text2) {
+  const getWords = (text) =>
+    new Set(
+      normalizeText(text)
+        .split(/\s+/)
+        .filter((word) => word.length > 2)
+    );
+
+  const words1 = getWords(text1);
+  const words2 = getWords(text2);
+
+  const intersection = [...words1].filter((word) =>
+    words2.has(word)
+  ).length;
+
+  const union = new Set([...words1, ...words2]).size;
+
+  return union > 0 && intersection / union >= 0.65;
+}
+
       const candidateNormalized = normalizeText(candidate);
       const candidateFirstSentence = getFirstSentence(candidate);
-
       const duplicateContent = existingPassages.some(
         (passage) =>
           normalizeText(passage.paragraph) === candidateNormalized
@@ -802,7 +836,12 @@ Return ONLY the reading passage.
           getFirstSentence(passage.paragraph) === candidateFirstSentence
       );
 
-      if (!duplicateContent && !duplicateOpening) {
+      const similarContent = existingPassages.some(
+        (passage) =>
+          isSimilarPassage(passage.paragraph, candidate)
+      );
+
+      if (!duplicateContent && !duplicateOpening && !similarContent) {
         paragraph = candidate;
         accepted = true;
         break;
