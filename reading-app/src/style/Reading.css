@@ -878,3 +878,218 @@
   color: #0b57d0;
   letter-spacing: 1px;
 }
+
+/* =================================
+   RESPONSIVE FIXES
+================================= */
+
+/* Prevent horizontal overflow */
+.reading-page {
+  width: 100%;
+  overflow-x: hidden;
+}
+
+/* Make background behave better on mobile */
+@media (max-width: 800px) {
+  .reading-page {
+    background-attachment: scroll;
+  }
+}
+
+/* Tablet */
+@media (max-width: 800px) {
+  .welcome h2 {
+    font-size: 36px;
+    flex-wrap: wrap;
+  }
+
+  .paragraph {
+    font-size: 22px;
+  }
+
+  .paragraph p {
+    font-size: 19px;
+  }
+
+  .reading-card .cancel-reading {
+    top: 12px;
+    right: 12px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .reading-header {
+    min-height: 70px;
+  }
+
+  .reading-brand {
+    flex: 1;
+  }
+
+  .reading-brand-text {
+    min-width: 0;
+  }
+
+  .reading-brand-text h1 {
+    overflow-wrap: anywhere;
+  }
+
+  .welcome h2 {
+    font-size: 26px;
+    line-height: 1.3;
+  }
+
+  .welcome p {
+    font-size: 14px;
+  }
+
+  .circle-icon-reading {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+  }
+
+  .reading-card {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .reading-card h2 {
+    flex-wrap: wrap;
+  }
+
+  .reading-title h2 {
+    overflow-wrap: anywhere;
+  }
+
+  .paragraph {
+    padding: 18px;
+    font-size: 18px;
+    overflow-wrap: break-word;
+  }
+
+  .paragraph p {
+    font-size: 18px;
+    line-height: 1.8;
+    overflow-wrap: break-word;
+  }
+
+  .reading-actions {
+    width: 100%;
+  }
+
+  .back-button,
+  .read-button {
+    min-height: 45px;
+  }
+
+  .teacher-modal.activity-modal,
+  .teacher-modal {
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 22px 18px;
+  }
+
+  .word-popup {
+    bottom: 15px;
+    width: calc(100% - 30px);
+    max-width: 360px;
+  }
+
+  .reading-card .cancel-reading {
+    position: static;
+    width: 100%;
+    justify-content: center;
+    margin-bottom: 18px;
+  }
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+  .reading-content {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .reading-card {
+    padding: 18px 13px;
+  }
+
+  .welcome h2 {
+    font-size: 23px;
+  }
+
+  .reading-title h2 {
+    font-size: 20px;
+  }
+
+  .paragraph {
+    padding: 14px;
+  }
+
+  .paragraph p {
+    font-size: 16px;
+    line-height: 1.8;
+  }
+
+  .reading-actions {
+    flex-direction: column;
+  }
+
+  .back-button,
+  .read-button {
+    width: 100%;
+  }
+
+  .speed-tap {
+    font-size: 12px;
+    padding: 9px 8px;
+  }
+
+  .teacher-modal.activity-modal h2 {
+    font-size: 21px;
+  }
+
+  .teacher-modal.activity-modal p {
+    font-size: 14px;
+  }
+}
+
+/* Very small phones */
+@media (max-width: 340px) {
+  .reading-header {
+    padding: 10px 8px;
+  }
+
+  .school-logo-reading {
+    width: 35px;
+    height: 35px;
+  }
+
+  .reading-brand-text h1 {
+    font-size: 14px;
+  }
+
+  .reading-brand-text p {
+    font-size: 9px;
+  }
+
+  .logout-button {
+    padding: 8px;
+    font-size: 10px;
+  }
+
+  .reading-content {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .reading-card {
+    padding: 15px 10px;
+  }
+
+  .paragraph p {
+    font-size: 15px;
+  }
+}

@@ -47,3 +47,91 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* =================================
+   ASSESSMENT LIST RESPONSIVENESS
+================================= */
+
+/* Tablet */
+@media (max-width: 900px) {
+  .teacher-assessment-list {
+    max-height: 320px;
+    gap: 9px;
+  }
+
+  .teacher-assessment-item {
+    padding: 12px;
+  }
+
+  .teacher-assessment-preview {
+    padding: 12px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .teacher-assessment-list {
+    max-height: 300px;
+    gap: 9px;
+    margin: 12px 0;
+  }
+
+  .teacher-assessment-item {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .teacher-assessment-item > button:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .teacher-assessment-item > button {
+    min-height: 40px;
+    padding: 9px 11px;
+    font-size: 12px;
+  }
+
+  .teacher-assessment-preview {
+    margin-top: 12px;
+    padding: 11px;
+  }
+
+  .teacher-assessment-preview h3 {
+    font-size: 14px;
+  }
+
+  .teacher-assessment-preview p {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+  .teacher-assessment-list {
+    max-height: 260px;
+  }
+
+  .teacher-assessment-item {
+    padding: 9px;
+  }
+
+  .teacher-assessment-item > button {
+    font-size: 11px;
+    padding: 9px;
+  }
+
+  .teacher-assessment-preview {
+    padding: 10px;
+  }
+
+  .teacher-assessment-preview h3 {
+    font-size: 13px;
+  }
+
+  .teacher-assessment-preview p {
+    font-size: 12px;
+  }
+}

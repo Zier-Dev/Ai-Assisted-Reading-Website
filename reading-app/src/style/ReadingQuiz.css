@@ -79,3 +79,91 @@
   color: #64748b;
   font-size: 14px;
 }
+
+/* =================================
+   QUIZ RESPONSIVENESS
+================================= */
+
+/* Tablet */
+@media (max-width: 800px) {
+  .reading-quiz-form {
+    gap: 14px;
+  }
+
+  .reading-quiz-question {
+    padding: 15px;
+  }
+
+  .reading-quiz-question h3 {
+    font-size: 15px;
+  }
+
+  .reading-quiz-options label {
+    padding: 11px;
+    font-size: 14px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .reading-quiz-form {
+    gap: 12px;
+  }
+
+  .reading-quiz-question {
+    padding: 13px;
+    border-radius: 8px;
+  }
+
+  .reading-quiz-question h3 {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .reading-quiz-options {
+    gap: 8px;
+  }
+
+  .reading-quiz-options label {
+    padding: 12px 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    min-height: 42px;
+  }
+
+  .reading-quiz-result {
+    padding: 25px 10px;
+  }
+
+  .reading-quiz-result h2 {
+    font-size: 19px;
+  }
+
+  .reading-quiz-result strong {
+    font-size: 36px;
+  }
+
+  .reading-quiz-result p {
+    font-size: 13px;
+  }
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+  .reading-quiz-question {
+    padding: 11px;
+  }
+
+  .reading-quiz-question h3 {
+    font-size: 13px;
+  }
+
+  .reading-quiz-options label {
+    font-size: 12px;
+    padding: 10px 8px;
+  }
+
+  .reading-quiz-result strong {
+    font-size: 32px;
+  }
+}

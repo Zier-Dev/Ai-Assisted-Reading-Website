@@ -1,4 +1,5 @@
 
+/* MAIN CONTAINER */
 .login-container {
   min-height: 100vh;
   display: flex;
@@ -9,82 +10,29 @@
   padding: 40px;
   box-sizing: border-box;
 
-  
-   background:
-        linear-gradient(
-            rgba(10, 65, 145, 0.55),
-            rgba(10, 65, 145, 0.65)
-        ),
-        url("/src/assets/School_background.png");
+  background:
+    linear-gradient(
+      rgba(10, 65, 145, 0.55),
+      rgba(10, 65, 145, 0.65)
+    ),
+    url("/src/assets/School_background.png");
 
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-attachment: fixed;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
 }
 
-.login-box {
-  width: 450px;
-  padding: 30px;
-  border: 1px solid #ddd;
-  border-radius: 20px;
-  background-color: #fff;
-  box-sizing: border-box;
-  margin: 0;
-}
-
-.login-subtitle{
-  color: #0D47A1;
-  font-size: 18px;
-  margin-bottom: 20px;
-}
-
-.login-box label {
-  display: block;
-  margin-top: 15px;
-}
-
-.login-box input {
-  width: 100%;
-  padding: 10px;
-  margin-top: 5px;
-  box-sizing: border-box;
-}
-
-
-.login-box button {
-  width: 100%;
-  padding: 10px;
-  margin-top: 20px;
-  cursor: pointer;
-}
-
-.role{
-  width: 100%;
-  height: 30px;
-
-}
-
-.login-button {
-  background-color: #0D47A1;
-  color: white;
-  border: none;
-  border-radius: 10px;
-}
-
-.login-button:hover {
-  background-color: #3948d1;
-}
-
+/* SCHOOL HEADER */
 .school-header {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   margin-bottom: 3rem;
+  max-width: 650px;
 }
 
-/* School logo */
 .school-logo {
   width: 130px;
   height: 130px;
@@ -92,7 +40,6 @@
   margin-bottom: 1rem;
 }
 
-/* School name */
 .school-title {
   color: white;
   font-size: 2.5rem;
@@ -102,7 +49,6 @@
   max-width: 650px;
 }
 
-/* Reading System subtitle */
 .school-header .subtitle {
   display: block;
   font-size: 1.5rem;
@@ -111,69 +57,105 @@
   margin-top: 0.5rem;
 }
 
-/* Responsive sizing */
-@media (max-width: 768px) {
-  .school-logo {
-    width: 95px;
-    height: 95px;
-  }
-
-  .school-title {
-    font-size: 1.8rem;
-  }
-
-  .school-header .subtitle {
-    font-size: 1.2rem;
-  }
+/* LOGIN BOX */
+.login-box {
+  width: 450px;
+  max-width: 100%;
+  padding: 30px;
+  border: 1px solid #ddd;
+  border-radius: 20px;
+  background-color: #fff;
+  box-sizing: border-box;
+  margin: 0;
 }
 
-.word{
+.login-word {
+  color: #0D47A1;
+  font-size: 30px;
+  margin-top: 0;
+}
+
+.login-subtitle {
+  color: #0D47A1;
+  font-size: 18px;
+  margin-bottom: 20px;
+}
+
+.word {
   color: #0D47A1;
   font-size: 18px;
 }
 
-.login-word{
-  color: #0D47A1;
-  font-size: 30px;
-  
+.login-box label {
+  display: block;
+  margin-top: 15px;
 }
 
-option{
+/* INPUT FIELDS */
+.login-box input {
+  width: 100%;
+  padding: 12px;
+  margin-top: 5px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 2px solid #0D47A1;
+  font-size: 15px;
+}
+
+.login-box select {
+  width: 100%;
+  height: 42px;
   color: #0D47A1;
   border-radius: 10px;
   text-align: center;
   font-size: 14px;
   border: 2px solid #0D47A1;
   background-color: white;
-  padding: 8px 16px;
 }
 
-.login-box input {
-  border-radius: 10px;
-  border: 2px solid #0D47A1;
-}
-
-.login-box select {
+option {
   color: #0D47A1;
-  border-radius: 10px;
   text-align: center;
   font-size: 14px;
-  border: 2px solid #0D47A1;
-} 
+  background-color: white;
+}
 
-select:hover{
+/* BUTTON */
+.login-box button {
+  width: 100%;
+  padding: 12px;
+  margin-top: 20px;
+  cursor: pointer;
+}
+
+.login-button {
+  background-color: #0D47A1;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  transition: background-color 0.3s ease;
+}
+
+.login-button:hover {
+  background-color: #3948d1;
+}
+
+select:hover {
   background-color: #0D47A1;
   color: white;
   border-color: #0D47A1;
 }
 
-option:hover{
-  background-color: #0D47A1;
-  color: white;
+/* REGISTER LINK */
+.register-link {
+  text-align: center;
+  margin-top: 15px;
+  font-size: 14px;
 }
 
-/* Add these to your existing Login.css */
-
+/* ERROR MESSAGE */
 .error-message {
   background: #f8d7da;
   color: #721c24;
@@ -183,13 +165,152 @@ option:hover{
   font-size: 14px;
   border: 1px solid #f5c6cb;
 }
-input:disabled, select:disabled, button:disabled {
+
+/* DISABLED ELEMENTS */
+input:disabled,
+select:disabled,
+button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.register-link {
-  text-align: center;
-  margin-top: 15px;
-  font-size: 14px;
+/* TABLETS */
+@media (max-width: 1024px) {
+  .login-container {
+    gap: 3rem;
+    padding: 30px;
+  }
+
+  .school-title {
+    font-size: 2rem;
+  }
+
+  .school-logo {
+    width: 110px;
+    height: 110px;
+  }
+
+  .login-box {
+    width: 400px;
+  }
+}
+
+/* MOBILE DEVICES */
+@media (max-width: 768px) {
+  .login-container {
+    flex-direction: column;
+    justify-content: center;
+    gap: 25px;
+    padding: 35px 20px;
+    background-attachment: scroll;
+  }
+
+  .school-header {
+    margin-bottom: 0;
+    width: 100%;
+  }
+
+  .school-logo {
+    width: 85px;
+    height: 85px;
+    margin-bottom: 10px;
+  }
+
+  .school-title {
+    font-size: clamp(1.4rem, 5vw, 1.8rem);
+    max-width: 100%;
+  }
+
+  .school-header .subtitle {
+    font-size: 1.1rem;
+    margin-top: 5px;
+  }
+
+  .login-box {
+    width: 100%;
+    max-width: 450px;
+    padding: 25px 22px;
+    border-radius: 16px;
+  }
+
+  .login-word {
+    font-size: 26px;
+  }
+
+  .login-subtitle {
+    font-size: 16px;
+  }
+
+  .word {
+    font-size: 16px;
+  }
+}
+
+/* SMALL MOBILE DEVICES */
+@media (max-width: 480px) {
+  .login-container {
+    padding: 25px 15px;
+    gap: 20px;
+    min-height: 100svh;
+  }
+
+  .school-logo {
+    width: 70px;
+    height: 70px;
+  }
+
+  .school-title {
+    font-size: 1.35rem;
+  }
+
+  .school-header .subtitle {
+    font-size: 1rem;
+  }
+
+  .login-box {
+    padding: 22px 18px;
+    border-radius: 14px;
+  }
+
+  .login-word {
+    font-size: 24px;
+  }
+
+  .login-subtitle {
+    font-size: 15px;
+  }
+
+  .login-box input {
+    padding: 11px;
+    font-size: 16px;
+  }
+
+  .login-box select {
+    height: 42px;
+    font-size: 14px;
+  }
+
+  .login-box button {
+    padding: 13px;
+    font-size: 15px;
+  }
+
+  .register-link {
+    font-size: 13px;
+  }
+}
+
+/* VERY SMALL SCREENS */
+@media (max-width: 350px) {
+  .login-container {
+    padding: 20px 10px;
+  }
+
+  .school-title {
+    font-size: 1.2rem;
+  }
+
+  .login-box {
+    padding: 18px 14px;
+  }
 }
