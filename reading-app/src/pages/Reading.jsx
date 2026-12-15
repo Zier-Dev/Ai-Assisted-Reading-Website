@@ -160,6 +160,16 @@ function Reading({ user, token, onLogout }) {
     return fetch(url, { ...options, headers });
   };
 
+  // "9-Magsaysay" -> { grade: 9, name: "Magsaysay" }
+const parseSection = (section) => {
+  const text = String(section || "").trim();
+  const match = text.match(/^(\d+)\s*[-–—]\s*(.+)$/);
+
+  if (!match) return { grade: null, name: text };
+
+  return { grade: Number(match[1]), name: match[2].trim() };
+};
+
   const [difficulty, setDifficulty] = useState("Easy");
   const [started, setStarted] = useState(false);
   const [speed, setSpeed] = useState(0.9);
@@ -1058,6 +1068,43 @@ const handleCancelReading = () => {
     }
   };
 
+  // Sort by grade level (7, 8, 9, ...), then section name, then teacher name.
+// Teachers without a grade-section go last.
+const sortedTeachers = [...teachers].sort((a, b) => {
+  const first = parseSection(a.section);
+  const second = parseSection(b.section);
+
+  if (first.grade === null && second.grade !== null) return 1;
+  if (second.grade === null && first.grade !== null) return -1;
+  if (first.grade !== second.grade) return first.grade - second.grade;
+
+  return (
+    first.name.localeCompare(second.name) ||
+    (a.full_name || "").localeCompare(b.full_name || "")
+  );
+});
+
+// Group them by grade level for the dropdown
+const teacherGroups = [];
+
+sortedTeachers.forEach((teacher) => {
+  const { grade } = parseSection(teacher.section);
+  const label = grade === null ? "No section yet" : `Grade ${grade}`;
+
+  let group = teacherGroups.find((item) => item.label === label);
+
+  if (!group) {
+    group = { label, teachers: [] };
+    teacherGroups.push(group);
+  }
+
+  group.teachers.push(teacher);
+});
+
+const chosenTeacher = teachers.find(
+  (teacher) => String(teacher.user_id) === String(selectedTeacher)
+);
+
   return (
     <div className="reading-page">
       <Header
@@ -1380,52 +1427,77 @@ const handleCancelReading = () => {
         </div>
       )}
 
-      {/* Teacher assignment modal */}
-      {showTeacherModal && (
-        <div className="teacher-modal-overlay">
-          <div
-            className="teacher-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="teacher-modal-title"
-          >
-            <h2 id="teacher-modal-title">Select Your Teacher</h2>
+     {/* Teacher assignment modal */}
+{showTeacherModal && (
+  <div className="teacher-modal-overlay">
+    <div
+      className="teacher-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="teacher-modal-title"
+    >
+      <h2 id="teacher-modal-title">Select Your Teacher</h2>
 
-            <p>
-              You don't have an assigned teacher yet. Please select your
-              teacher to continue.
-            </p>
+      <p>
+        You don't have an assigned teacher yet. Please choose your grade
+        level and section to find your teacher.
+      </p>
 
-            <select
-              value={selectedTeacher}
-              onChange={(event) => setSelectedTeacher(event.target.value)}
-              disabled={savingTeacher}
-            >
-              <option value="">-- Choose a teacher --</option>
+      <select
+        value={selectedTeacher}
+        onChange={(event) => setSelectedTeacher(event.target.value)}
+        disabled={savingTeacher}
+      >
+        <option value="">-- Choose your teacher --</option>
 
-              {teachers.map((teacher) => (
-                <option
-                  key={teacher.user_id}
-                  value={teacher.user_id}
-                >
-                  {teacher.full_name}
+        {teacherGroups.map((group) => (
+          <optgroup key={group.label} label={group.label}>
+            {group.teachers.map((teacher) => {
+              const { grade, name } = parseSection(teacher.section);
+
+              return (
+                <option key={teacher.user_id} value={teacher.user_id}>
+                  {grade !== null
+                    ? `${grade}-${name} | ${teacher.full_name}`
+                    : `${teacher.section || "No section"} | ${teacher.full_name}`}
                 </option>
-              ))}
-            </select>
+              );
+            })}
+          </optgroup>
+        ))}
+      </select>
 
-            {teacherError && (
-              <p className="teacher-modal-error">{teacherError}</p>
-            )}
-
-            <button
-              onClick={handleTeacherSelection}
-              disabled={savingTeacher || teachers.length === 0}
-            >
-              {savingTeacher ? "Saving..." : "Confirm Teacher"}
-            </button>
-          </div>
+      {chosenTeacher && (
+        <div className="teacher-choice-summary">
+          <span>
+            Grade:{" "}
+            <strong>
+              {parseSection(chosenTeacher.section).grade ?? "—"}
+            </strong>
+          </span>
+          <span>
+            Section:{" "}
+            <strong>{parseSection(chosenTeacher.section).name || "—"}</strong>
+          </span>
+          <span>
+            Teacher: <strong>{chosenTeacher.full_name}</strong>
+          </span>
         </div>
       )}
+
+      {teacherError && (
+        <p className="teacher-modal-error">{teacherError}</p>
+      )}
+
+      <button
+        onClick={handleTeacherSelection}
+        disabled={savingTeacher || teachers.length === 0}
+      >
+        {savingTeacher ? "Saving..." : "Confirm Teacher"}
+      </button>
+    </div>
+  </div>
+)}
     </div>
   );
 }
