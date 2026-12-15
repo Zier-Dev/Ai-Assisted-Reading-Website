@@ -9,6 +9,17 @@ import {
   Eye
 } from "lucide-react";
 
+// The database sends times in UTC, sometimes without a timezone marker.
+// Treat them as UTC so they convert correctly to local time.
+const parseDate = (value) => {
+  if (!value) return null;
+
+  const text = String(value);
+  const hasZone = /(Z|[+-]\d{2}:?\d{2})$/.test(text);
+
+  return new Date(hasZone ? text : `${text}Z`);
+};
+
 function Teacher({ user, token, onLogout }) {
   const API_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:5000"
@@ -134,46 +145,41 @@ function Teacher({ user, token, onLogout }) {
           throw new Error("Invalid student data received.");
         }
 
-       const formattedStudents = data.map((student) => {
-  // Reading starts (used only for the practice counts)
-  const readingHistory = Array.isArray(student.history)
-    ? student.history
-    : [];
+          const formattedStudents = data.map((student) => {
+          // One row per finished quiz: difficulty + score together
+          const quizHistory = Array.isArray(student.quiz_history)
+            ? student.quiz_history.map((quiz) => {
+                const when = parseDate(quiz.created_at);
 
-  // One row per finished quiz: difficulty + score together
-  const quizHistory = Array.isArray(student.quiz_history)
-    ? student.quiz_history.map((quiz) => {
-        const createdAt = quiz.created_at ? new Date(quiz.created_at) : null;
-
-        return {
-          id: `quiz-${quiz.attempt_id}`,
-          difficulty: quiz.difficulty,
-          score: quiz.score,
-          total_questions: quiz.total_questions || 10,
-          created_at: quiz.created_at,
-          date: createdAt ? createdAt.toLocaleDateString() : "—",
-          time: createdAt
-            ? createdAt.toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
+                return {
+                  id: `quiz-${quiz.attempt_id}`,
+                  difficulty: quiz.difficulty,
+                  score: quiz.score,
+                  total_questions: quiz.total_questions || 10,
+                  created_at: quiz.created_at,
+                  date: when ? when.toLocaleDateString() : "—",
+                  time: when
+                    ? when.toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "—",
+                };
               })
-            : "—",
-        };
-      })
-    : [];
+            : [];
 
-  quizHistory.sort(
-    (a, b) => new Date(b.created_at) - new Date(a.created_at)
-  );
+          quizHistory.sort(
+            (a, b) => parseDate(b.created_at) - parseDate(a.created_at)
+          );
 
-  return {
-    id: student.user_id,
-    name: student.full_name || "Unnamed Student",
-    section: student.section || "Not specified",
-    history: quizHistory,
-    practiceCount: quizHistory.length,
-  };
-});
+          return {
+            id: student.user_id,
+            name: student.full_name || "Unnamed Student",
+            section: student.section || "Not specified",
+            history: quizHistory,
+            practiceCount: quizHistory.length,
+          };
+        });
 
         setStudents(formattedStudents);
       } catch (err) {
@@ -189,6 +195,7 @@ function Teacher({ user, token, onLogout }) {
     }
 
     fetchStudents();
+    
 
     return () => controller.abort();
   }, [API_URL, teacherId, user?.role]);
@@ -387,8 +394,9 @@ function Teacher({ user, token, onLogout }) {
 
 // True if a date is today (uses the teacher's local time)
 const isToday = (dateString) => {
-  if (!dateString) return false;
-  return new Date(dateString).toDateString() === new Date().toDateString();
+  const when = parseDate(dateString);
+  if (!when) return false;
+  return when.toDateString() === new Date().toDateString();
 };
 
 // Finished quizzes of all time, across the teacher's current students

@@ -128,6 +128,24 @@ if (base === "AH") {
   return syllables.join("-");
 }
 
+// Guess which word is being spoken from how far into the sentence the audio is.
+// Longer words and words followed by a comma get more time.
+function makeWordTimer(sentenceWords) {
+  const weights = sentenceWords.map(
+    (w) => w.replace(/[^\w']/g, "").length + 2 + (/[,;:]$/.test(w) ? 3 : 0)
+  );
+  const total = weights.reduce((sum, n) => sum + n, 0);
+
+  return (fraction) => {
+    let target = fraction * total;
+    for (let i = 0; i < weights.length; i++) {
+      target -= weights[i];
+      if (target < 0) return i;
+    }
+    return weights.length - 1;
+  };
+}
+
 function Reading({ user, token, onLogout }) {
   const API_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:5000"
@@ -293,9 +311,18 @@ useEffect(() => {
 
 const audioRef = useRef(null);
 const speakToken = useRef(0);
+const lastHighlight = useRef(-1);
+
+// Highlight a word while the passage is being read (skips repeated updates)
+const highlightWord = (index) => {
+  if (index === lastHighlight.current) return;
+  lastHighlight.current = index;
+  setActiveWord(index);
+};
 
 const stopSpeech = () => {
   speakToken.current += 1;
+  lastHighlight.current = -1;
   window.speechSynthesis.cancel();
 
   if (audioRef.current) {
@@ -347,17 +374,31 @@ useEffect(() => {
 
 // Play NaturalVoice audio
 
-const playUrl = (url) =>
+const playUrl = (url, onProgress) =>
   new Promise((resolve) => {
     const audio = new Audio(url);
-    audio.playbackRate = speed; 
+    audio.playbackRate = speed;
     audioRef.current = audio;
 
     let finished = false;
+    let frame = null;
+
+    // Report how far into the audio we are (0 to 1) on every screen frame
+    const tick = () => {
+      if (finished) return;
+
+      if (onProgress && Number.isFinite(audio.duration) && audio.duration > 0) {
+        onProgress(Math.min(audio.currentTime / audio.duration, 1));
+      }
+
+      frame = requestAnimationFrame(tick);
+    };
 
     const finish = () => {
       if (finished) return;
       finished = true;
+
+      cancelAnimationFrame(frame);
 
       audio.onended = null;
       audio.onerror = null;
@@ -374,15 +415,25 @@ const playUrl = (url) =>
     audio.onerror = finish;
     audio.onpause = finish;
 
-    audio.play().catch(finish);
+    audio
+      .play()
+      .then(() => {
+        frame = requestAnimationFrame(tick);
+      })
+      .catch(finish);
   });
 
 
-const browserSpeak = (text, onDone) => {
+const browserSpeak = (text, onDone, onBoundary) => {
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = speed;
   utterance.onend = () => onDone?.();
   utterance.onerror = () => onDone?.();
+  utterance.onboundary = (event) => {
+    if (event.name === "word" || event.name === undefined) {
+      onBoundary?.(event.charIndex);
+    }
+  };
   window.speechSynthesis.speak(utterance);
 };
 
@@ -415,10 +466,104 @@ const speakAll = async () => {
   const token = speakToken.current;
   const sentences = splitSentences(paragraph);
 
-  const useBrowserVoice = () => {
-    setSpeaking(true);
-    browserSpeak(paragraph, () => setSpeaking(false));
+  // Words of each sentence, and where each sentence starts in the passage
+  const sentenceWords = sentences.map((s) => s.split(/\s+/).filter(Boolean));
+  const offsets = [];
+  let running = 0;
+  sentenceWords.forEach((list) => {
+    offsets.push(running);
+    running += list.length;
+  });
+  const timers = sentenceWords.map(makeWordTimer);
+  const lastWord = words.length - 1;
+
+  const finishSpeaking = () => {
+    if (token !== speakToken.current) return;
+    setSpeaking(false);
+    setActiveWord(null);
+    lastHighlight.current = -1;
   };
+
+  // Backup voice: real word positions if the browser sends them,
+  // otherwise a time-based estimate
+  const useBrowserVoice = () => {
+    const starts = [];
+    paragraph.replace(/\S+/g, (match, offset) => {
+      starts.push(offset);
+      return match;
+    });
+
+    const wholeTimer = makeWordTimer(words);
+    const totalWeight = words.reduce(
+      (sum, w) =>
+        sum + w.replace(/[^\w']/g, "").length + 2 + (/[,;:]$/.test(w) ? 3 : 0),
+      0
+    );
+    const estimatedSeconds = (totalWeight * 0.06) / speed;
+
+    let gotBoundary = false;
+    let startedAt = 0;
+    let interval = null;
+
+    const stopTimer = () => {
+      if (interval) clearInterval(interval);
+      interval = null;
+    };
+
+    setSpeaking(true);
+
+    const utterance = new SpeechSynthesisUtterance(paragraph);
+    utterance.rate = speed;
+
+    utterance.onstart = () => {
+      startedAt = performance.now();
+
+      interval = setInterval(() => {
+        if (token !== speakToken.current) {
+          stopTimer();
+          return;
+        }
+
+        if (gotBoundary) return; // the browser gives real positions
+
+        const fraction = Math.min(
+          (performance.now() - startedAt) / 1000 / estimatedSeconds,
+          0.99
+        );
+
+        highlightWord(Math.min(wholeTimer(fraction), lastWord));
+      }, 100);
+    };
+
+    utterance.onboundary = (event) => {
+      if (token !== speakToken.current) return;
+
+      gotBoundary = true;
+
+      let index = 0;
+      for (let i = 0; i < starts.length; i++) {
+        if (starts[i] <= event.charIndex) index = i;
+        else break;
+      }
+
+      highlightWord(index);
+    };
+
+    const done = () => {
+      stopTimer();
+      finishSpeaking();
+    };
+
+    utterance.onend = done;
+    utterance.onerror = done;
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  console.log(
+    "Listen is using:",
+    isNaturalVoiceReady() ? "Piper voice" : "browser voice"
+  );
 
   if (!isNaturalVoiceReady()) {
     useBrowserVoice();
@@ -440,7 +585,11 @@ const speakAll = async () => {
         next = getNaturalSpeechUrl(sentences[i + 1], speed);
       }
 
-      await playUrl(url);
+      await playUrl(url, (fraction) => {
+        if (token !== speakToken.current) return;
+        highlightWord(Math.min(offsets[i] + timers[i](fraction), lastWord));
+      });
+
       if (token !== speakToken.current) return;
     }
   } catch (err) {
@@ -451,9 +600,7 @@ const speakAll = async () => {
       useBrowserVoice();
     }
   } finally {
-    if (!fellBack && token === speakToken.current) {
-      setSpeaking(false);
-    }
+    if (!fellBack) finishSpeaking();
   }
 };
 

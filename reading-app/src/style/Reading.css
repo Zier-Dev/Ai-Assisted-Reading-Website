@@ -1093,3 +1093,19 @@
     font-size: 15px;
   }
 }
+
+.clickable-word {
+  transition: background 0.1s, color 0.1s;
+}
+
+.paragraph .clickable-word {
+  border-radius: 6px;
+  padding: 1px 2px;
+  transition: background 0.12s, box-shadow 0.12s;
+}
+
+.paragraph .clickable-word.active {
+  background: #0b57d0;
+  color: white;
+  box-shadow: 0 0 0 3px #0b57d0;
+}
