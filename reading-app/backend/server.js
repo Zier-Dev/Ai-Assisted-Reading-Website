@@ -534,7 +534,7 @@ app.delete("/api/users/:id", requireRole("Admin"), async (req, res) => {
 app.get("/api/teachers", async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT user_id, full_name
+      `SELECT user_id, full_name, section
        FROM public.users
        WHERE role = $1
        ORDER BY full_name`,
@@ -611,12 +611,17 @@ app.put("/api/students/:id/teacher", async (req, res) => {
     }
 
     const result = await pool.query(
-  `SELECT user_id, full_name, section
-   FROM public.users
-   WHERE role = $1
-   ORDER BY full_name`,
-  ["Teacher"]
-);
+      `UPDATE public.users
+       SET teacher_id = $1,
+           section = (
+             SELECT section
+             FROM public.users
+             WHERE user_id = $1 AND role = 'Teacher'
+           )
+       WHERE user_id = $2 AND role = $3
+       RETURNING user_id, teacher_id, section`,
+      [teacherId, studentId, "Student"]
+    );
 
     if (result.rows.length === 0) {
       return res.status(404).json({

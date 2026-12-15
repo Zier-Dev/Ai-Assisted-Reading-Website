@@ -1456,11 +1456,11 @@ const chosenTeacher = teachers.find(
               const { grade, name } = parseSection(teacher.section);
 
               return (
-                <option key={teacher.user_id} value={teacher.user_id}>
-                  {grade !== null
-                    ? `${grade}-${name} | ${teacher.full_name}`
-                    : `${teacher.section || "No section"} | ${teacher.full_name}`}
-                </option>
+               <option key={teacher.user_id} value={teacher.user_id}>
+                {teacher.section
+                  ? `${teacher.section} | ${teacher.full_name}`
+                  : `${teacher.full_name} (no section yet)`}
+              </option>
               );
             })}
           </optgroup>
