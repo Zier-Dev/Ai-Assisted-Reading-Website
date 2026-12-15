@@ -337,6 +337,8 @@ app.post("/api/logout", (req, res) => {
 });
 
 // REGISTER
+// Anyone may create a Student account. Only a logged-in Admin may create
+// Teacher or Admin accounts.
 app.post("/api/register", async (req, res) => {
   try {
     const { user, full_name, password, role } = req.body;
@@ -352,6 +354,25 @@ app.post("/api/register", async (req, res) => {
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({
         error: "Invalid role.",
+      });
+    }
+
+    // Is the person making this request a logged-in Admin?
+    let callerIsAdmin = false;
+    const header = req.headers.authorization || "";
+
+    if (header.startsWith("Bearer ")) {
+      try {
+        const decoded = jwt.verify(header.slice(7), process.env.JWT_SECRET);
+        callerIsAdmin = decoded.role === "Admin";
+      } catch {
+        callerIsAdmin = false;
+      }
+    }
+
+    if (role !== "Student" && !callerIsAdmin) {
+      return res.status(403).json({
+        error: "Only an administrator can create Teacher or Admin accounts.",
       });
     }
 
@@ -1922,6 +1943,133 @@ app.get("/api/students/:studentId/assessment", async (req, res) => {
     });
   }
 });
+
+// GET A STUDENT'S ASSESSMENT HISTORY (only for the student's own teacher)
+app.get(
+  "/api/teachers/:teacherId/students/:studentId/assessment-history",
+  requireRole("Teacher"),
+  async (req, res) => {
+    const teacherId = Number(req.params.teacherId);
+    const studentId = Number(req.params.studentId);
+
+    if (!isValidId(teacherId) || !isValidId(studentId)) {
+      return res.status(400).json({ message: "Invalid teacher or student ID." });
+    }
+
+    if (Number(req.user.user_id) !== teacherId) {
+      return res
+        .status(403)
+        .json({ message: "You can only view your own students." });
+    }
+
+    try {
+      const student = await pool.query(
+        `SELECT user_id
+         FROM public.users
+         WHERE user_id = $1 AND teacher_id = $2 AND role = 'Student'`,
+        [studentId, teacherId]
+      );
+
+      if (student.rowCount === 0) {
+        return res
+          .status(404)
+          .json({ message: "Student not found under this teacher." });
+      }
+
+      const result = await pool.query(
+        `SELECT
+           sa.assignment_id,
+           sa.status,
+           sa.assigned_at,
+           sa.completed_at,
+           sa.grade,
+           sa.grade_total,
+           sa.graded_at,
+           a.assessment_id,
+           a.title
+         FROM public.student_assessments sa
+         JOIN public.assessments a ON a.assessment_id = sa.assessment_id
+         WHERE sa.student_id = $1
+           AND a.teacher_id = $2
+           AND sa.status IN ('Assigned', 'Completed')
+         ORDER BY COALESCE(sa.completed_at, sa.assigned_at) DESC,
+                  sa.assignment_id DESC`,
+        [studentId, teacherId]
+      );
+
+      res.json(result.rows);
+    } catch (error) {
+      console.error("Get assessment history error:", error);
+      res.status(500).json({ message: "Failed to load assessment history." });
+    }
+  }
+);
+
+// GRADE (OR RE-GRADE) A FINISHED ASSESSMENT
+app.put(
+  "/api/teachers/:teacherId/student-assessments/:assignmentId/grade",
+  requireRole("Teacher"),
+  async (req, res) => {
+    const teacherId = Number(req.params.teacherId);
+    const assignmentId = Number(req.params.assignmentId);
+    const grade = Number(req.body.grade);
+    const gradeTotal = Number(req.body.grade_total);
+
+    if (!isValidId(teacherId) || !isValidId(assignmentId)) {
+      return res.status(400).json({ message: "Invalid teacher or assignment ID." });
+    }
+
+    if (Number(req.user.user_id) !== teacherId) {
+      return res
+        .status(403)
+        .json({ message: "You can only grade your own students." });
+    }
+
+    if (
+      !Number.isFinite(grade) ||
+      !Number.isFinite(gradeTotal) ||
+      gradeTotal <= 0 ||
+      grade < 0 ||
+      grade > gradeTotal
+    ) {
+      return res.status(400).json({
+        message: "Enter a score from 0 up to the total (the total must be above 0).",
+      });
+    }
+
+    try {
+      const result = await pool.query(
+        `UPDATE public.student_assessments sa
+         SET grade = $1,
+             grade_total = $2,
+             graded_at = CURRENT_TIMESTAMP
+         FROM public.assessments a, public.users u
+         WHERE sa.assignment_id = $3
+           AND a.assessment_id = sa.assessment_id
+           AND a.teacher_id = $4
+           AND u.user_id = sa.student_id
+           AND u.teacher_id = $4
+           AND sa.status = 'Completed'
+         RETURNING sa.assignment_id, sa.grade, sa.grade_total, sa.graded_at`,
+        [grade, gradeTotal, assignmentId, teacherId]
+      );
+
+      if (result.rowCount === 0) {
+        return res.status(404).json({
+          message: "Finished assessment not found for one of your students.",
+        });
+      }
+
+      res.json({
+        message: "Grade saved.",
+        assignment: result.rows[0],
+      });
+    } catch (error) {
+      console.error("Save grade error:", error);
+      res.status(500).json({ message: "Failed to save the grade." });
+    }
+  }
+);
 
 // FINISH AN ASSESSMENT
 app.post("/api/student-assessments/:assignmentId/finish", async (req, res) => {

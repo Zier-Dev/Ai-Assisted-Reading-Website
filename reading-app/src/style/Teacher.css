@@ -1032,3 +1032,34 @@
     font-size: 10px;
   }
 }
+
+.teacher-section-modal.teacher-wide-modal {
+  width: min(95%, 860px);
+  max-width: 860px;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.grade-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.grade-inputs input {
+  width: 70px;
+  padding: 6px 8px;
+  border: 1px solid #cfd6e4;
+  border-radius: 6px;
+  font-size: 0.95rem;
+}
+
+.grade-badge {
+  font-weight: 700;
+  color: #123c76;
+}
+
+.grade-muted {
+  color: #7a869a;
+  font-size: 0.9rem;
+}

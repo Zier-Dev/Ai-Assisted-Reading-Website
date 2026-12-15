@@ -20,6 +20,17 @@ const parseDate = (value) => {
   return new Date(hasZone ? text : `${text}Z`);
 };
 
+const formatDateTime = (value) => {
+  const when = parseDate(value);
+
+  return when
+    ? `${when.toLocaleDateString()} ${when.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })}`
+    : "—";
+};
+
 function Teacher({ user, token, onLogout }) {
   const API_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:5000"
@@ -64,6 +75,16 @@ function Teacher({ user, token, onLogout }) {
   const [sectionLoading, setSectionLoading] = useState(true);
   const [sectionSaving, setSectionSaving] = useState(false);
   const [sectionError, setSectionError] = useState("");
+
+  const [showAssessmentHistory, setShowAssessmentHistory] = useState(false);
+  const [assessmentHistory, setAssessmentHistory] = useState([]);
+  const [assessmentHistoryLoading, setAssessmentHistoryLoading] = useState(false);
+  const [assessmentHistoryError, setAssessmentHistoryError] = useState("");
+  const [gradingId, setGradingId] = useState(null);
+  const [gradeInput, setGradeInput] = useState("");
+  const [gradeTotalInput, setGradeTotalInput] = useState("10");
+  const [gradeSaving, setGradeSaving] = useState(false);
+  const [gradeError, setGradeError] = useState("");
 
   // Fetch the teacher's section.
   useEffect(() => {
@@ -564,6 +585,115 @@ const practicedToday = students.filter((student) =>
   );
 };
 
+// Open the student's assessment history
+const openAssessmentHistory = async () => {
+  if (!selectedStudent) return;
+
+  setShowAssessmentHistory(true);
+  setAssessmentHistory([]);
+  setAssessmentHistoryError("");
+  setGradingId(null);
+  setGradeError("");
+  setAssessmentHistoryLoading(true);
+
+  try {
+    const response = await apiFetch(
+      `${API_URL}/api/teachers/${teacherId}/students/${selectedStudent.id}/assessment-history`
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to load assessment history.");
+    }
+
+    setAssessmentHistory(Array.isArray(data) ? data : []);
+  } catch (err) {
+    console.error("Assessment history error:", err);
+    setAssessmentHistoryError(
+      err.message || "Failed to load assessment history."
+    );
+  } finally {
+    setAssessmentHistoryLoading(false);
+  }
+};
+
+// Start entering or editing a grade
+const startGrading = (item) => {
+  setGradingId(item.assignment_id);
+  setGradeInput(
+    item.grade !== null && item.grade !== undefined
+      ? String(Number(item.grade))
+      : ""
+  );
+  setGradeTotalInput(
+    item.grade_total !== null && item.grade_total !== undefined
+      ? String(Number(item.grade_total))
+      : "10"
+  );
+  setGradeError("");
+};
+
+const handleSaveGrade = async (assignmentId) => {
+  const grade = Number(gradeInput);
+  const total = Number(gradeTotalInput);
+
+  if (gradeInput.trim() === "" || gradeTotalInput.trim() === "") {
+    setGradeError("Enter both the score and the total.");
+    return;
+  }
+
+  if (!Number.isFinite(grade) || !Number.isFinite(total) || total <= 0) {
+    setGradeError("Enter valid numbers (the total must be above 0).");
+    return;
+  }
+
+  if (grade < 0 || grade > total) {
+    setGradeError("The score must be between 0 and the total.");
+    return;
+  }
+
+  try {
+    setGradeSaving(true);
+    setGradeError("");
+
+    const response = await apiFetch(
+      `${API_URL}/api/teachers/${teacherId}/student-assessments/${assignmentId}/grade`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grade, grade_total: total }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to save the grade.");
+    }
+
+    setAssessmentHistory((current) =>
+      current.map((item) =>
+        item.assignment_id === assignmentId
+          ? {
+              ...item,
+              grade: data.assignment.grade,
+              grade_total: data.assignment.grade_total,
+              graded_at: data.assignment.graded_at,
+            }
+          : item
+      )
+    );
+
+    setGradingId(null);
+  } catch (err) {
+    console.error("Save grade error:", err);
+    setGradeError(err.message || "Failed to save the grade.");
+  } finally {
+    setGradeSaving(false);
+  }
+};
+
   const handleDeleteAllHistory = async (studentId) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete all reading history of this student? This action cannot be undone."
@@ -802,6 +932,13 @@ setSelectedStudent((currentStudent) =>
                   {selectedStudent.name} — {selectedStudent.section}
                 </p>
               </div>
+
+              <button
+                className="teacher-view-button"
+                onClick={openAssessmentHistory}
+              >
+                View Assessment History
+              </button>
 
               <button
                 className="teacher-clear-history-button"
@@ -1156,6 +1293,150 @@ setSelectedStudent((currentStudent) =>
           </div>
         </div>
       )}
+
+      {showAssessmentHistory && selectedStudent && (
+  <div
+    className="teacher-section-overlay"
+    onClick={() => !gradeSaving && setShowAssessmentHistory(false)}
+  >
+    <div
+      className="teacher-section-modal teacher-wide-modal"
+      role="dialog"
+      aria-modal="true"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <h2>Assessment History</h2>
+
+      <p>
+        {selectedStudent.name} — {selectedStudent.section}
+      </p>
+
+      {assessmentHistoryLoading ? (
+        <p>Loading...</p>
+      ) : assessmentHistoryError ? (
+        <p className="teacher-section-error">{assessmentHistoryError}</p>
+      ) : assessmentHistory.length === 0 ? (
+        <p>No assessments have been assigned to this student yet.</p>
+      ) : (
+        <div className="teacher-table-wrapper">
+          <table className="teacher-table">
+            <thead>
+              <tr>
+                <th>Assessment</th>
+                <th>Assigned</th>
+                <th>Finished</th>
+                <th>Status</th>
+                <th>Grade</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {assessmentHistory.map((item) => {
+                const finished = item.status === "Completed";
+                const editing = gradingId === item.assignment_id;
+                const graded =
+                  item.grade !== null && item.grade !== undefined;
+
+                return (
+                  <tr key={item.assignment_id}>
+                    <td>{item.title}</td>
+                    <td>{formatDateTime(item.assigned_at)}</td>
+                    <td>{finished ? formatDateTime(item.completed_at) : "—"}</td>
+                    <td>{finished ? "Finished" : "Not yet finished"}</td>
+
+                    <td>
+                      {editing ? (
+                        <div className="grade-inputs">
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={gradeInput}
+                            onChange={(event) => setGradeInput(event.target.value)}
+                            disabled={gradeSaving}
+                            aria-label="Score"
+                            autoFocus
+                          />
+                          <span>/</span>
+                          <input
+                            type="number"
+                            min="1"
+                            step="any"
+                            value={gradeTotalInput}
+                            onChange={(event) =>
+                              setGradeTotalInput(event.target.value)
+                            }
+                            disabled={gradeSaving}
+                            aria-label="Total"
+                          />
+                        </div>
+                      ) : graded ? (
+                        <span className="grade-badge">
+                          {Number(item.grade)}/{Number(item.grade_total)}
+                        </span>
+                      ) : (
+                        <span className="grade-muted">
+                          {finished ? "Not graded" : "—"}
+                        </span>
+                      )}
+                    </td>
+
+                    <td>
+                      {editing ? (
+                        <div className="grade-inputs">
+                          <button
+                            type="button"
+                            className="teacher-section-save"
+                            onClick={() => handleSaveGrade(item.assignment_id)}
+                            disabled={gradeSaving}
+                          >
+                            {gradeSaving ? "Saving..." : "Save"}
+                          </button>
+                          <button
+                            type="button"
+                            className="teacher-section-cancel"
+                            onClick={() => setGradingId(null)}
+                            disabled={gradeSaving}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : finished ? (
+                        <button
+                          type="button"
+                          className="teacher-view-button"
+                          onClick={() => startGrading(item)}
+                        >
+                          {graded ? "Edit Grade" : "Grade"}
+                        </button>
+                      ) : (
+                        <span className="grade-muted">Waiting for student</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {gradeError && <p className="teacher-section-error">{gradeError}</p>}
+
+      <div className="teacher-section-modal-actions">
+        <button
+          type="button"
+          className="teacher-section-cancel"
+          onClick={() => setShowAssessmentHistory(false)}
+          disabled={gradeSaving}
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+)}
     </div>
   );
 }

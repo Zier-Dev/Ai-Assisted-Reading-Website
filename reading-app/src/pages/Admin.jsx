@@ -249,6 +249,7 @@ const handleSaveUser = async (event) => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           user: name.trim(),

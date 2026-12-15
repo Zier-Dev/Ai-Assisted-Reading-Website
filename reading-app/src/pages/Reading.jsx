@@ -716,7 +716,6 @@ const playWordAudio = () => {
         body: JSON.stringify({
           difficulty,
           student_id: userId,
-          regenerate: true,
         }),
       });
 
