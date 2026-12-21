@@ -697,6 +697,7 @@ const handleSaveUser = async (event) => {
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   disabled={registerLoading}
+                  maxLength={20}
                 />
               </label>
 
@@ -708,6 +709,7 @@ const handleSaveUser = async (event) => {
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
                   disabled={registerLoading}
+                  maxLength={50}
                 />
               </label>
 
@@ -719,6 +721,7 @@ const handleSaveUser = async (event) => {
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   disabled={registerLoading}
+                  maxLength={20}
                 />
               </label>
 

@@ -88,7 +88,7 @@ function Register({ onGoToLogin }) {
               onChange={(event) => setName(event.target.value)}
               disabled={loading}
               autoComplete="username"
-            />
+              maxLength={20}            />
           </label>
 
           <label>
@@ -100,6 +100,7 @@ function Register({ onGoToLogin }) {
               onChange={(event) => setFullName(event.target.value)}
               disabled={loading}
               autoComplete="name"
+              maxLength={50}
             />
           </label>
 
@@ -112,6 +113,7 @@ function Register({ onGoToLogin }) {
               onChange={(event) => setPassword(event.target.value)}
               disabled={loading}
               autoComplete="new-password"
+              maxLength={20}
             />
           </label>
 
