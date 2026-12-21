@@ -920,16 +920,15 @@ Return ONLY the reading passage.
       );
 
       if (countResult.rows[0].total >= 100) {
+        // Remove all passages beyond the newest 100.
         await client.query(
-          `WITH oldest AS (
-             SELECT passage_id
-             FROM public.reading_passages
-             ORDER BY created_at ASC, passage_id ASC
-             LIMIT 1
-           )
-           DELETE FROM public.reading_passages rp
-           USING oldest
-           WHERE rp.passage_id = oldest.passage_id`
+          `DELETE FROM public.reading_passages
+          WHERE passage_id IN (
+            SELECT passage_id
+            FROM public.reading_passages
+            ORDER BY created_at DESC, passage_id DESC
+            OFFSET 100
+          )`
         );
       }
 

@@ -78,6 +78,7 @@ function Login({ onLogin, onGoToRegister }) {
             value={name}
             onChange={(event) => setName(event.target.value)}
             disabled={loading}
+            maxLength={20}
           />
 
           <label className="word">Password</label>
@@ -87,6 +88,7 @@ function Login({ onLogin, onGoToRegister }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             disabled={loading}
+            maxLength={20}
           />
 
           <label className="word">Roles</label>
