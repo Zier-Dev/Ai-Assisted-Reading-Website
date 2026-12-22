@@ -83,7 +83,7 @@ function Register({ onGoToLogin }) {
             Username:
             <input
               type="text"
-              placeholder="Username"
+              placeholder="Enter your username"
               value={name}
               onChange={(event) => setName(event.target.value)}
               disabled={loading}
@@ -95,7 +95,7 @@ function Register({ onGoToLogin }) {
             Full Name:
             <input
               type="text"
-              placeholder="Full Name"
+              placeholder="Enter your full name"
               value={fullName}
               onChange={(event) => setFullName(event.target.value)}
               disabled={loading}
@@ -108,7 +108,7 @@ function Register({ onGoToLogin }) {
             Password:
             <input
               type="password"
-              placeholder="Password"
+              placeholder="Enter password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               disabled={loading}

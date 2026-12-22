@@ -1,11 +1,9 @@
-
 import React, { useState, useEffect } from "react";
 import "../style/Admin.css";
 import Header from "../components/Header";
 
 
 import {
-  BookOpenCheck,
   Users,
   CirclePlus,
   RefreshCcw,
@@ -17,6 +15,8 @@ import {
   Shield,
   Monitor,
   Trash2,
+  X,
+  Save,
 } from "lucide-react";
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -644,7 +644,7 @@ const handleSaveUser = async (event) => {
 
           <div className="edit-user-actions">
             <button type="submit" className="save-btn" disabled={editSaving}>
-              {editSaving ? "Saving..." : "Save Changes"}
+              <Save size={17} /> {editSaving ? "Saving..." : "Save Changes"}
             </button>
 
             <button
@@ -655,7 +655,7 @@ const handleSaveUser = async (event) => {
               }
               disabled={editSaving}
             >
-              Delete User
+              <Trash2 size={17} /> Delete User
             </button>
 
             <button
@@ -664,7 +664,7 @@ const handleSaveUser = async (event) => {
               onClick={() => setIsOpen(false)}
               disabled={editSaving}
             >
-              Close
+             <X size={18} /> Close
             </button>
           </div>
         </form>

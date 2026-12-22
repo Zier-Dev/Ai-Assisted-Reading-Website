@@ -79,6 +79,8 @@
   color: #0D47A1;
   font-size: 18px;
   margin-bottom: 20px;
+  margin-top: 5px;
+  font-weight: normal !important;
 }
 
 .word {
@@ -111,6 +113,19 @@
   font-size: 14px;
   border: 2px solid #0D47A1;
   background-color: white;
+}
+
+.login-box input:focus {
+  outline: none;
+  border: 2px solid #0D47A1;
+  box-shadow: 0 0 5px rgba(13, 71, 161, 0.5);
+  background-color: #f0f6ff;
+  transition: 0.2s ease;
+}
+
+.login-box input[type="password"] {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 option {

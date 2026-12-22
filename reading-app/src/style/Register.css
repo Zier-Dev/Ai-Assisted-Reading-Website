@@ -32,7 +32,6 @@
   box-sizing: border-box;
   margin: 0;
   margin-left: -0px !important;
-
 }
 
 .register-box h2 {
@@ -47,8 +46,8 @@
   display: block;
   margin-top: 15px;
   color: #0D47A1;
-  font-size: 16px;
-  font-weight: bold;
+  font-size: 18px;
+  font-weight: normal;
 }
 
 .register-box input {
@@ -59,6 +58,20 @@
   border-radius: 10px;
   border: 2px solid #0D47A1;
   font-size: 14px;
+}
+
+.register-box input:focus,
+.register-box select:focus {
+  outline: none;
+  border: 2px solid #0D47A1;
+  box-shadow: 0 0 5px rgba(13, 71, 161, 0.5);
+  background-color: #f0f6ff;
+  transition: 0.2s ease;
+}
+
+.register-box input[type="password"] {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .register-box p {
