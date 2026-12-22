@@ -11,6 +11,13 @@ function Login({ onLogin, onGoToRegister }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+let browserId = localStorage.getItem("browserId");
+
+if (!browserId) {
+  browserId = crypto.randomUUID();
+  localStorage.setItem("browserId", browserId);
+}
+
   async function handleLogin(event) {
     event.preventDefault();
     setError("");
@@ -32,6 +39,7 @@ function Login({ onLogin, onGoToRegister }) {
           user: name.trim(),
           password,
           role,
+          browserId,
         }),
       });
 
@@ -49,6 +57,8 @@ function Login({ onLogin, onGoToRegister }) {
       setLoading(false);
     }
   }
+
+
 
   return (
     <div className="login-container">

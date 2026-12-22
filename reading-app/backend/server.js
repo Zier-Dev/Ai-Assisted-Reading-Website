@@ -320,14 +320,17 @@ app.get("/api/users", requireAuth, requireRole("Admin"), async (req, res) => {
   }
 });
 
-  const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  limit: 10, // 10 attempts per IP per window
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
+ const loginLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  limit: 5, // 5 login attempts
   message: {
-    error: "Too many login attempts. Please try again in 15 minutes.",
+    error: "Too many login attempts. Please wait 1 minute before trying again.",
   },
+  keyGenerator: (req) => {
+    return req.body.browserId;
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
 });
 
 // LOGIN
