@@ -4,6 +4,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const Groq = require("groq-sdk");
 const jwt = require("jsonwebtoken");
+const rateLimit = require("express-rate-limit");
 
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
@@ -70,28 +71,96 @@ app.use(express.json());
 
 const isValidId = (id) => Number.isInteger(id) && id > 0;
 
-const requireAuth = (req, res, next) => {
+
+const requireAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization || "";
   const token = authHeader.startsWith("Bearer ")
     ? authHeader.slice(7)
     : null;
 
   if (!token) {
-    return res.status(401).json({ error: "You must be logged in." });
+    return res.status(401).json({
+      error: "You must be logged in.",
+    });
+  }
+
+  if (!process.env.JWT_SECRET) {
+    return res.status(500).json({
+      error: "Authentication is not configured.",
+    });
   }
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    const userId = Number(decoded.user_id || decoded.id);
+
+    if (!isValidId(userId)) {
+      return res.status(401).json({
+        error: "Invalid authentication token.",
+      });
+    }
+
+    
+    // Always retrieve the current account and role from Neon.
+    const result = await pool.query(
+      `SELECT user_id, "user", full_name, role, token_version
+      FROM public.users
+      WHERE user_id = $1`,
+      [userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({
+        error: "Account no longer exists.",
+      });
+    }
+
+    const currentUser = result.rows[0];
+
+    // Reject tokens invalidated by logout or password/session reset.
+    if (
+      decoded.token_version !== currentUser.token_version
+    ) {
+      return res.status(401).json({
+        error: "Your session has expired. Please log in again.",
+      });
+    }
+
+    // Do not trust the role stored in the JWT.
+    req.user = {
+      id: currentUser.user_id,
+      user_id: currentUser.user_id,
+      username: currentUser.user,
+      name: currentUser.full_name,
+      full_name: currentUser.full_name,
+      role: currentUser.role,
+      token_version: currentUser.token_version,
+    };
+
     next();
   } catch (error) {
-    return res.status(401).json({ error: "Your login has expired. Please log in again." });
+    if (error.name === "JsonWebTokenError" ||
+        error.name === "TokenExpiredError") {
+      return res.status(401).json({
+        error: "Your login has expired. Please log in again.",
+      });
+    }
+
+    console.error("Authentication error:", error);
+
+    return res.status(500).json({
+      error: "Authentication failed.",
+    });
   }
 };
 
 const requireRole = (...allowedRoles) => {
   return (req, res, next) => {
     if (!req.user) {
-      return res.status(401).json({ error: "You must be logged in." });
+      return res.status(401).json({
+        error: "You must be logged in.",
+      });
     }
 
     if (!allowedRoles.includes(req.user.role)) {
@@ -103,6 +172,7 @@ const requireRole = (...allowedRoles) => {
     next();
   };
 };
+
 
 const normalizeText = (text) =>
   String(text || "")
@@ -226,24 +296,44 @@ The correctAnswer must be the zero-based index of the correct option.
 // USERS
 // =====================================================
 
-// GET ALL USERS
+// GET ALL USERS (Admin only, never return password hashes)
 app.get("/api/users", requireAuth, requireRole("Admin"), async (req, res) => {
   try {
-    const result = await pool.query(
-       "SELECT * FROM public.users ORDER BY user_id"
-    );
+    const result = await pool.query(`
+      SELECT
+        user_id,
+        "user",
+        full_name,
+        role,
+        section,
+        teacher_id
+      FROM public.users
+      ORDER BY user_id
+    `);
 
     res.json(result.rows);
   } catch (error) {
     console.error("Get users error:", error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({
+      error: "Failed to retrieve users.",
+    });
   }
 });
 
-
+  const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  limit: 10, // 10 attempts per IP per window
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    error: "Too many login attempts. Please try again in 15 minutes.",
+  },
+});
 
 // LOGIN
-app.post("/api/login", async (req, res) => {
+app.post("/api/login", loginLimiter, async (req, res) => {
+
+
   const { user, password, role } = req.body;
   const trimmedUser = typeof user === "string" ? user.trim() : "";
 
@@ -255,9 +345,11 @@ app.post("/api/login", async (req, res) => {
     }
 
     const result = await pool.query(
-      'SELECT * FROM public.users WHERE "user" = $1',
-      [trimmedUser]
-    );
+  `SELECT user_id, "user", full_name, role, password, token_version
+   FROM public.users
+   WHERE "user" = $1`,
+  [trimmedUser]
+);
 
     if (result.rows.length === 0) {
       return res.status(401).json({
@@ -298,9 +390,16 @@ app.post("/api/login", async (req, res) => {
       return res.status(500).json({ error: "Authentication is not configured." });
     }
 
-    const token = jwt.sign(safeUser, process.env.JWT_SECRET, {
-      expiresIn: "8h",
-    });
+    const token = jwt.sign(
+  {
+    ...safeUser,
+    token_version: userData.token_version,
+  },
+  process.env.JWT_SECRET,
+  {
+    expiresIn: "1h",
+  }
+);
 
     return res.json({
       success: true,
@@ -334,12 +433,32 @@ app.get("/api/me", requireAuth, (req, res) => {
 });
 
 // LOGOUT (JWT is stateless; the client removes its token)
-app.post("/api/logout", (req, res) => {
-  res.json({
-    success: true,
-    message: "Logged out successfully.",
-  });
+
+app.post("/api/logout", requireAuth, async (req, res) => {
+  try {
+    // Invalidate every JWT currently issued for this account.
+    await pool.query(
+      `UPDATE public.users
+       SET token_version = token_version + 1
+       WHERE user_id = $1`,
+      [req.user.user_id]
+    );
+
+    res.set("Cache-Control", "no-store");
+
+    return res.json({
+      success: true,
+      message: "Logged out successfully.",
+    });
+  } catch (error) {
+    console.error("Logout error:", error);
+
+    return res.status(500).json({
+      error: "Logout failed.",
+    });
+  }
 });
+
 
 // REGISTER
 // Anyone may create a Student account. Only a logged-in Admin may create
@@ -363,17 +482,35 @@ app.post("/api/register", async (req, res) => {
     }
 
     // Is the person making this request a logged-in Admin?
-    let callerIsAdmin = false;
-    const header = req.headers.authorization || "";
+   let callerIsAdmin = false;
 
-    if (header.startsWith("Bearer ")) {
-      try {
-        const decoded = jwt.verify(header.slice(7), process.env.JWT_SECRET);
-        callerIsAdmin = decoded.role === "Admin";
-      } catch {
-        callerIsAdmin = false;
-      }
+const header = req.headers.authorization || "";
+
+if (header.startsWith("Bearer ")) {
+  try {
+    const decoded = jwt.verify(
+      header.slice(7),
+      process.env.JWT_SECRET
+    );
+
+    const adminId = Number(decoded.user_id || decoded.id);
+
+    if (isValidId(adminId)) {
+      const adminResult = await pool.query(
+        `SELECT user_id
+         FROM public.users
+         WHERE user_id = $1
+           AND role = 'Admin'
+           AND token_version = $2`,
+        [adminId, decoded.token_version]
+      );
+
+      callerIsAdmin = adminResult.rows.length > 0;
     }
+  } catch {
+    callerIsAdmin = false;
+  }
+}
 
     if (role !== "Student" && !callerIsAdmin) {
       return res.status(403).json({
@@ -421,8 +558,10 @@ app.post("/api/register", async (req, res) => {
   }
 });
 
-// REQUIRE LOGIN FOR ALL REMAINING API ROUTES
+// REQUIRE LOGIN FOR ALL API ROUTES BELOW THIS POINT
 app.use("/api", requireAuth);
+
+
 
 
 // EDIT USER (admin only): username, full name, and optionally a new password
@@ -673,8 +812,8 @@ app.put("/api/students/:id/teacher", async (req, res) => {
 // =====================================================
 
 app.post("/api/generate-reading", async (req, res) => {
-  const { difficulty, student_id, regenerate = false } = req.body;
-  const studentId = Number(student_id);
+const { difficulty, regenerate = false } = req.body;
+const studentId = Number(req.user.userId);
 
   try {
     const allowedDifficulties = ["Easy", "Medium", "Hard"];
@@ -874,12 +1013,6 @@ Return ONLY the reading passage.
       }
     }
 
-    if (!accepted || !paragraph) {
-      return res.status(503).json({
-        error:
-          "The AI could not create a sufficiently different passage. Please try again.",
-      });
-    }
 
         if (!accepted || !paragraph) {
       return res.status(503).json({
@@ -1514,11 +1647,31 @@ app.delete(
 // GET A TEACHER'S SECTION
 app.get("/api/teachers/:id/section", async (req, res) => {
   try {
+    if (
+      req.user.role !== "Teacher" &&
+      req.user.role !== "Admin"
+    ) {
+      return res.status(403).json({
+        message: "Teachers or Admins only.",
+      });
+    }
+
     const teacherId = Number(req.params.id);
 
     if (!isValidId(teacherId)) {
       return res.status(400).json({
         message: "Invalid teacher ID.",
+      });
+    }
+
+    // Teachers can only view their own section.
+    // Admins can view any teacher's section.
+    if (
+      req.user.role === "Teacher" &&
+      teacherId !== Number(req.user.userId)
+    ) {
+      return res.status(403).json({
+        message: "You can only access your own section.",
       });
     }
 
@@ -1548,15 +1701,38 @@ app.get("/api/teachers/:id/section", async (req, res) => {
 
 // SAVE OR UPDATE A TEACHER'S SECTION
 app.put("/api/teachers/:id/section", async (req, res) => {
+  if (
+    req.user.role !== "Teacher" &&
+    req.user.role !== "Admin"
+  ) {
+    return res.status(403).json({
+      message: "Teachers or Admins only.",
+    });
+  }
+
   const teacherId = Number(req.params.id);
-  const section =
-    typeof req.body.section === "string" ? req.body.section.trim() : "";
 
   if (!isValidId(teacherId)) {
     return res.status(400).json({
       message: "Invalid teacher ID.",
     });
   }
+
+  // Teachers can only update their own section.
+  // Admins can update any teacher's section.
+  if (
+    req.user.role === "Teacher" &&
+    teacherId !== Number(req.user.userId)
+  ) {
+    return res.status(403).json({
+      message: "You can only update your own section.",
+    });
+  }
+
+  const section =
+    typeof req.body.section === "string"
+      ? req.body.section.trim()
+      : "";
 
   if (!section || section.length > 100) {
     return res.status(400).json({
