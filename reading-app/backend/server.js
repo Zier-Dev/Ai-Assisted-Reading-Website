@@ -1662,6 +1662,7 @@ app.delete(
       const result = await pool.query(
         `UPDATE public.users
          SET teacher_id = NULL
+            section = NULL
          WHERE user_id = $1
            AND teacher_id = $2
            AND role = $3
