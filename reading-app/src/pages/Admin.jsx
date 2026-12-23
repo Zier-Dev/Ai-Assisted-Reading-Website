@@ -71,6 +71,9 @@ const AdminDashboard = ({ user, token, onLogout, onSessionExpired }) => {
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState("");
+  
+
+  const [showPassword, setShowPassword] = useState(false);
 
 
 
@@ -314,56 +317,66 @@ const handleSaveUser = async (event) => {
   });
 
 
-    // ================= STUDENTS WITH NO SECTION =================
-  const studentsWithoutSection = users.filter(
-    (u) => u.role === "Student" && !(u.section || "").trim()
+// ================= STUDENTS WITH NO SECTION =================
+const studentsWithoutSection = users.filter(
+  (u) => u.role === "Student" && !(u.section || "").trim()
+);
+
+const handleRemoveStudentsWithoutSection = async () => {
+  const targets = studentsWithoutSection;
+
+  if (targets.length === 0) {
+    alert("There are no students without a section.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `Delete ${targets.length} student(s) who have no section?\n\nThis cannot be undone.`
   );
 
-  const handleRemoveStudentsWithoutSection = async () => {
-    const targets = studentsWithoutSection;
+  if (!confirmed) return;
 
-    if (targets.length === 0) {
-      alert("There are no students without a section.");
-      return;
-    }
+  setCleanupLoading(true);
 
-    const confirmed = window.confirm(
-      `Delete ${targets.length} student(s) who have no section?\n\nThis cannot be undone.`
-    );
-
-    if (!confirmed) return;
-
-    setCleanupLoading(true);
-
-    let deleted = 0;
-    const failed = [];
-
-    try {
-      for (const student of targets) {
+  try {
+    const results = await Promise.all(
+      targets.map(async (student) => {
         try {
           const response = await fetch(
             `${API_URL}/api/users/${student.user_id}`,
             {
               method: "DELETE",
-              headers: { Authorization: `Bearer ${token}` },
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
             }
           );
 
-          if (response.status === 401) {
-            onSessionExpired?.();
-            return;
-          }
-
-          if (!response.ok) throw new Error("Delete failed");
-
-          deleted++;
+          return {
+            student,
+            status: response.status,
+            success: response.ok,
+          };
         } catch {
-          failed.push(student.full_name || student.user);
+          return {
+            student,
+            status: 0,
+            success: false,
+          };
         }
-      }
-    } finally {
-      setCleanupLoading(false);
+      })
+    );
+
+    if (results.some((r) => r.status === 401)) {
+      onSessionExpired?.();
+      return;
     }
+
+    const deleted = results.filter((r) => r.success).length;
+
+    const failed = results
+      .filter((r) => !r.success)
+      .map((r) => r.student.full_name || r.student.user);
 
     await fetchUsers();
 
@@ -372,7 +385,13 @@ const handleSaveUser = async (event) => {
         ? `Removed ${deleted} student(s).`
         : `Removed ${deleted} student(s). Could not remove: ${failed.join(", ")}`
     );
-  };
+  } catch (error) {
+    console.error("Student cleanup error:", error);
+    alert("An error occurred while removing students.");
+  } finally {
+    setCleanupLoading(false);
+  }
+};
 
   return (
     <>
@@ -714,17 +733,55 @@ const handleSaveUser = async (event) => {
                 />
               </label>
 
-              <label>
-                Password:
-                <input
-                  type="password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  disabled={registerLoading}
-                  maxLength={20}
-                />
-              </label>
+              <label className="register-password-label">
+                  Password:
+
+                  <div className="password-wrapper">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      disabled={registerLoading}
+                      maxLength={20}
+                    />
+
+                    <span
+                      className="password-toggle"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      title={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? (
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M3 12S6.5 4.75 12 4.75 21 12 21 12 17.5 19.25 12 19.25 3 12 3 12Z"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          <circle
+                            cx="12"
+                            cy="12"
+                            r="3"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                          />
+                        </svg>
+                      ) : (
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M3 3L21 21M10.58 10.58A2 2 0 0013.42 13.42M9.88 5.08A10.7 10.7 0 0112 4.75C17.5 4.75 21 12 21 12a13.2 13.2 0 01-3.2 4.4M6.1 6.1C3.9 7.7 3 12 3 12s3.5 7.25 9 7.25a10.5 10.5 0 004.1-.85"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      )}
+                    </span>
+                  </div>
+                </label>
 
               <label className="word">Roles</label>
 
@@ -750,7 +807,34 @@ const handleSaveUser = async (event) => {
             </form>
           </div>
         </ModalView1>
-      </div>
+           </div>
+
+      {/* ================= CLEANUP LOADING MODAL ================= */}
+      {cleanupLoading && (
+        <div className="cleanup-loading-overlay">
+          <div
+            className="cleanup-loading-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cleanup-loading-title"
+          >
+            <div className="cleanup-loading-spinner" />
+
+            <h2 id="cleanup-loading-title">
+              Removing Students
+            </h2>
+
+            <p>
+              Removing students without an assigned section.
+              Please wait while the system processes the request.
+            </p>
+
+            <span>
+              Please do not interact with the system.
+            </span>
+          </div>
+        </div>
+      )}
     </>
   );
 };

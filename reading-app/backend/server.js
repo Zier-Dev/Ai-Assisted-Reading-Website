@@ -648,7 +648,37 @@ app.delete("/api/users/:id", requireRole("Admin"), async (req, res) => {
   try {
     await client.query("BEGIN");
 
-    // If this user is a teacher: their students lose the teacher and the section
+    // Get target user and lock the row
+    const targetUser = await client.query(
+      `SELECT role
+       FROM public.users
+       WHERE user_id = $1
+       FOR UPDATE`,
+      [userId]
+    );
+
+    if (targetUser.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "User not found." });
+    }
+
+    // Prevent deleting the last Admin account
+    if (targetUser.rows[0].role === "Admin") {
+      const adminCount = await client.query(
+        `SELECT COUNT(*)
+         FROM public.users
+         WHERE role = 'Admin'`
+      );
+
+      if (Number(adminCount.rows[0].count) <= 1) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          error: "Cannot delete the last Admin account. At least one Admin must remain.",
+        });
+      }
+    }
+
+    // If this user is a teacher: their students lose the teacher and section
     await client.query(
       `UPDATE public.users
        SET teacher_id = NULL,
@@ -657,7 +687,7 @@ app.delete("/api/users/:id", requireRole("Admin"), async (req, res) => {
       [userId]
     );
 
-    // A teacher's assessments (and their assignments to students) go too
+    // Delete teacher assessments and student assignments
     await client.query(
       `DELETE FROM public.student_assessments
        WHERE assessment_id IN (
@@ -673,6 +703,7 @@ app.delete("/api/users/:id", requireRole("Admin"), async (req, res) => {
       [userId]
     );
 
+    // Delete user
     const result = await client.query(
       "DELETE FROM public.users WHERE user_id = $1 RETURNING user_id",
       [userId]
@@ -680,12 +711,12 @@ app.delete("/api/users/:id", requireRole("Admin"), async (req, res) => {
 
     if (result.rowCount === 0) {
       await client.query("ROLLBACK");
-      return res.status(404).json({ error: "User not found" });
+      return res.status(404).json({ error: "User not found." });
     }
 
     await client.query("COMMIT");
 
-    res.json({ message: "User deleted successfully" });
+    res.json({ message: "User deleted successfully." });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Delete user error:", error);
@@ -816,7 +847,7 @@ app.put("/api/students/:id/teacher", async (req, res) => {
 
 app.post("/api/generate-reading", async (req, res) => {
 const { difficulty, regenerate = false } = req.body;
-const studentId = Number(req.user.userId);
+const studentId = Number(req.user.user_id);
 
   try {
     const allowedDifficulties = ["Easy", "Medium", "Hard"];
@@ -1379,7 +1410,7 @@ app.get(
 
 app.post("/api/reading-passages/:passageId/read", async (req, res) => {
   const passageId = Number(req.params.passageId);
-  const studentId = Number(req.body.student_id);
+  const studentId = Number(req.user.user_id);
 
   try {
     if (!isValidId(passageId) || !isValidId(studentId)) {
@@ -1750,12 +1781,9 @@ app.get("/api/teachers/:id/section", async (req, res) => {
   }
 });
 
-// SAVE OR UPDATE A TEACHER'S SECTION
+// SAVE OR UPDATE A TEACHER'S SECTION (one teacher per section)
 app.put("/api/teachers/:id/section", async (req, res) => {
-  if (
-    req.user.role !== "Teacher" &&
-    req.user.role !== "Admin"
-  ) {
+  if (req.user.role !== "Teacher" && req.user.role !== "Admin") {
     return res.status(403).json({
       message: "Teachers or Admins only.",
     });
@@ -1773,18 +1801,17 @@ app.put("/api/teachers/:id/section", async (req, res) => {
   // Admins can update any teacher's section.
   if (
     req.user.role === "Teacher" &&
-    teacherId !== Number(
-  req.user.userId ?? req.user.user_id ?? req.user.id
-)
+    teacherId !== Number(req.user.user_id ?? req.user.id)
   ) {
     return res.status(403).json({
       message: "You can only update your own section.",
     });
   }
 
+  // Trim and collapse repeated spaces: "9-Magsaysay   A" -> "9-Magsaysay A"
   const section =
     typeof req.body.section === "string"
-      ? req.body.section.trim()
+      ? req.body.section.trim().replace(/\s+/g, " ")
       : "";
 
   if (!section || section.length > 100) {
@@ -1797,6 +1824,23 @@ app.put("/api/teachers/:id/section", async (req, res) => {
 
   try {
     await client.query("BEGIN");
+
+    // Is this section already used by a different teacher?
+    const duplicate = await client.query(
+      `SELECT user_id
+       FROM public.users
+       WHERE role = 'Teacher'
+         AND user_id <> $2
+         AND LOWER(TRIM(section)) = LOWER($1)`,
+      [section, teacherId]
+    );
+
+    if (duplicate.rowCount > 0) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        message: "That section is already taken by another teacher.",
+      });
+    }
 
     const teacherResult = await client.query(
       `UPDATE public.users
@@ -1828,6 +1872,14 @@ app.put("/api/teachers/:id/section", async (req, res) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
+
+    // Two teachers saving the same section at the same moment
+    if (error.code === "23505") {
+      return res.status(409).json({
+        message: "That section is already taken by another teacher.",
+      });
+    }
+
     console.error("Update teacher section error:", error);
     res.status(500).json({
       message: "Failed to update section.",

@@ -290,6 +290,10 @@
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
   transition: background 0.2s, transform 0.2s;
 }
 
@@ -297,6 +301,14 @@
   background: #0878ed;
   transform: translateY(-1px);
 }
+
+.teacher-view-button svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
 
 .teacher-remove-button {
   background: #e63946;
@@ -309,6 +321,7 @@
   font-weight: 600;
   white-space: nowrap;
   transition: background 0.2s, transform 0.2s;
+
 }
 
 .teacher-remove-button:hover {
@@ -702,7 +715,7 @@
 
 .teacher-remove-all {
   margin-left: auto;
-  display: flex;
+  display: inline-flex;
   justify-content: flex-end;
 }
 
@@ -1069,4 +1082,8 @@
   justify-content: flex-end;
   gap: 10px;
   margin-top: 20px;
+}
+
+.teacher-history {
+  scroll-margin-top: 110px;
 }

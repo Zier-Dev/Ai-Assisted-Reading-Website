@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 
 import "../style/Teacher.css";
 import "../style/TeacherAssessments.css";
@@ -6,7 +6,9 @@ import Header from "../components/Header";
 import {
   Plus,
   PenLine,
-  Eye
+  Eye,
+  UserRoundArrowLeft,
+  Trash2
 } from "lucide-react";
 
 // The database sends times in UTC, sometimes without a timezone marker.
@@ -85,6 +87,9 @@ function Teacher({ user, token, onLogout }) {
   const [gradeTotalInput, setGradeTotalInput] = useState("10");
   const [gradeSaving, setGradeSaving] = useState(false);
   const [gradeError, setGradeError] = useState("");
+
+  const historyRef = useRef(null);
+  const [scrollTick, setScrollTick] = useState(0);
 
   // Fetch the teacher's section.
   useEffect(() => {
@@ -430,6 +435,18 @@ const totalPractices = students.reduce(
 const practicedToday = students.filter((student) =>
   student.history.some((item) => isToday(item.created_at)),
 ).length;
+
+// Scroll to the history panel whenever "View History" is clicked
+useEffect(() => {
+  if (scrollTick > 0 && historyRef.current) {
+    historyRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}, [scrollTick]);
+
+const openStudentHistory = (student) => {
+  setSelectedStudent(student);
+  setScrollTick((tick) => tick + 1);
+};
 
   const handleLogout = () => {
     if (onLogout) {
@@ -805,7 +822,7 @@ const handleSaveGrade = async (assignmentId) => {
             onClick={handleRemoveAllStudents}
             disabled={removingAll || loading || students.length === 0}
           >
-            {removingAll ? "Removing..." : `Remove All Students (${students.length})`}
+            <Trash2 size={15}></Trash2>{removingAll ? "Removing..." : `Remove All Students (${students.length})`}
           </button>
           </div>
 
@@ -894,9 +911,9 @@ const handleSaveGrade = async (assignmentId) => {
                       <td>
                         <button
                           className="teacher-view-button"
-                          onClick={() => setSelectedStudent(student)}
+                          onClick={() => openStudentHistory(student)}
                         >
-                          View History
+                        <Eye size={15}></Eye>  View History
                         </button>
                       </td>
 
@@ -905,7 +922,7 @@ const handleSaveGrade = async (assignmentId) => {
                           className="teacher-view-button"
                           onClick={() => openAssignAssessment(student)}
                         >
-                          Assign Assessment
+                          <UserRoundArrowLeft size={15}></UserRoundArrowLeft> Assign Assessment
                         </button>
                       </td>
 
@@ -914,7 +931,7 @@ const handleSaveGrade = async (assignmentId) => {
                           className="teacher-remove-button"
                           onClick={() => handleRemoveStudent(student.id)}
                         >
-                          Remove Student
+                          <Trash2 size={15}></Trash2> Remove Student
                         </button>
                       </td>
                     </tr>
@@ -927,7 +944,7 @@ const handleSaveGrade = async (assignmentId) => {
 
         {/* Selected student's reading history */}
         {selectedStudent && (
-          <section className="teacher-card teacher-history">
+          <section className="teacher-card teacher-history" ref={historyRef}>
             <div className="teacher-history-heading">
               <div>
                 <h2>Reading &amp; Quiz History</h2>
@@ -1254,13 +1271,23 @@ const handleSaveGrade = async (assignmentId) => {
             <form onSubmit={handleSaveSection}>
               <label htmlFor="teacher-section-input">Section Name</label>
 
-              <input
+            <input
                 id="teacher-section-input"
                 type="text"
                 placeholder="Example: 9-Magsaysay"
                 value={sectionInput}
-                onChange={(event) => setSectionInput(event.target.value)}
+                onChange={(event) => {
+                  const value = event.target.value;
+
+                  // Only allow grade levels 7-12, followed by a hyphen and section name.
+                  if (/^(7|8|9|10|11|12)-[A-Za-z][A-Za-z0-9 ]*$/.test(value) || 
+                      /^(7|8|9|10|11|12)-?$/.test(value) ||
+                      value === "") {
+                    setSectionInput(value);
+                  }
+                }}
                 maxLength={100}
+                pattern="^(7|8|9|10|11|12)-[A-Za-z][A-Za-z0-9 ]*$"
                 required
                 autoFocus
               />

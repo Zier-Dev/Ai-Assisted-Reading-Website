@@ -114,6 +114,60 @@
   border: 2px solid #0D47A1;
   background-color: white;
 }
+.password-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.password-wrapper input {
+  width: 100%;
+  padding-right: 45px;
+  box-sizing: border-box;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #777;
+  transition: color 0.2s ease;
+  z-index: 2;
+}
+
+.password-toggle svg {
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  display: flex;
+  margin: auto;
+  align-self: center;
+  margin-top: 3px;
+}
+
+.password-toggle:hover {
+  color: #0D47A1;
+}
+
+/* Hide browser-injected password reveal controls in Edge/Chrome */
+.password-wrapper input::-ms-reveal,
+.password-wrapper input::-ms-clear {
+  display: none;
+}
+
+/* Hide browser password decoration controls where supported */
+.password-wrapper input::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}
 
 .login-box input:focus {
   outline: none;
