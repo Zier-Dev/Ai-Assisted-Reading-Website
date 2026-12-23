@@ -584,6 +584,16 @@ const handleSaveUser = async (event) => {
 
             {/* ================= VIEW / EDIT USER MODAL ================= */}
     <ModalView isOpen={isOpen} onClose={() => !editSaving && setIsOpen(false)}>
+
+          <button
+            type="button"
+            className="close-btn-add-user"
+            onClick={() => setIsOpen(false)}
+            disabled={editSaving}
+          >
+            <X size={20}></X>
+          </button>
+      
       {selectedUser && (
         <form className="modal-view edit-user-form" onSubmit={handleSaveUser}>
           <h2>User Details</h2>
@@ -657,15 +667,6 @@ const handleSaveUser = async (event) => {
             >
               <Trash2 size={17} /> Delete User
             </button>
-
-            <button
-              type="button"
-              className="close-btn"
-              onClick={() => setIsOpen(false)}
-              disabled={editSaving}
-            >
-             <X size={18} /> Close
-            </button>
           </div>
         </form>
       )}
@@ -680,7 +681,7 @@ const handleSaveUser = async (event) => {
             className="close-btn-add-user"
             onClick={handleCloseAddUser}
           >
-            X
+            <X size={20}></X>
           </button>
 
           <div className="register-box">

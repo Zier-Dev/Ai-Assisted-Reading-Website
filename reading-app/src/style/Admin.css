@@ -227,9 +227,6 @@ body,
   padding: 20px;
 }
 
-.section-header {
-  /* Existing section-header layout is preserved by other styles if present */
-}
 
 /* User Section Buttons */
 
@@ -557,15 +554,6 @@ body,
   transition: 0.2s ease;
 }
 
-.close-btn {
-  background: #0D47A1;
-  color: white;
-}
-
-.close-btn:hover {
-  background: #08367c;
-  transform: translateY(-1px);
-}
 
 .delete-btn {
   background: #dc3545;
@@ -675,6 +663,7 @@ body,
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 8px;
+
 }
 
 .save-btn {
@@ -786,6 +775,9 @@ body,
   border-radius: 8px;
   font-size: 20px;
   cursor: pointer;
+  display: flex;
+  margin:auto;
+  
 }
 
 .close-btn-add-user:hover {

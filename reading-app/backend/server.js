@@ -1671,7 +1671,9 @@ app.get("/api/teachers/:id/section", async (req, res) => {
     // Admins can view any teacher's section.
     if (
       req.user.role === "Teacher" &&
-      teacherId !== Number(req.user.userId)
+      teacherId !== Number(
+  req.user.userId ?? req.user.user_id ?? req.user.id
+)
     ) {
       return res.status(403).json({
         message: "You can only access your own section.",
@@ -1725,7 +1727,9 @@ app.put("/api/teachers/:id/section", async (req, res) => {
   // Admins can update any teacher's section.
   if (
     req.user.role === "Teacher" &&
-    teacherId !== Number(req.user.userId)
+    teacherId !== Number(
+  req.user.userId ?? req.user.user_id ?? req.user.id
+)
   ) {
     return res.status(403).json({
       message: "You can only update your own section.",

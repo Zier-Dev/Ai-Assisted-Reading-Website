@@ -1288,6 +1288,21 @@ setSelectedStudent((currentStudent) =>
                 >
                   {sectionSaving ? "Saving..." : "Save Section"}
                 </button>
+
+                 <button
+                    type="button"
+                    className="teacher-section-cancel"
+                    onClick={() => {
+                      if (section.trim()) {
+                        setSectionInput(section);
+                        setSectionError("");
+                        setSectionModalOpen(false);
+                      }
+                    }}
+                    disabled={sectionSaving || !section.trim()}
+                  >
+                    Close
+                  </button>
               </div>
             </form>
           </div>
