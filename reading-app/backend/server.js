@@ -1550,55 +1550,100 @@ app.post("/api/reading-attempts", async (req, res) => {
   }
 });
 
-// DELETE ALL READING HISTORY AND QUIZ ATTEMPTS OF ONE STUDENT
-app.delete("/api/students/:studentId/reading-attempts", async (req, res) => {
-  const studentId = Number(req.params.studentId);
+// DELETE ALL READING HISTORY, QUIZ ATTEMPTS, AND ASSESSMENT HISTORY OF ONE STUDENT
+app.delete(
+  "/api/teachers/:teacherId/students/:studentId/history",
+  requireRole("Teacher"),
+  async (req, res) => {
+    const teacherId = Number(req.params.teacherId);
+    const studentId = Number(req.params.studentId);
 
-  if (!isValidId(studentId)) {
-    return res.status(400).json({
-      message: "Invalid student ID.",
-    });
+    if (!isValidId(teacherId) || !isValidId(studentId)) {
+      return res.status(400).json({
+        message: "Invalid teacher or student ID.",
+      });
+    }
+
+    if (Number(req.user.user_id) !== teacherId) {
+      return res.status(403).json({
+        message: "You can only delete history of your own students.",
+      });
+    }
+
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+
+      // Verify the student belongs to this teacher
+      const studentResult = await client.query(
+        `SELECT user_id
+         FROM public.users
+         WHERE user_id = $1
+           AND teacher_id = $2
+           AND role = 'Student'`,
+        [studentId, teacherId]
+      );
+
+      if (studentResult.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({
+          message: "Student not found under this teacher.",
+        });
+      }
+
+      // Delete quiz attempts
+      const quizResult = await client.query(
+        `DELETE FROM public.reading_quiz_attempts
+         WHERE student_id = $1
+         RETURNING attempt_id`,
+        [studentId]
+      );
+
+      // Delete reading attempts
+      const readingResult = await client.query(
+        `DELETE FROM public.reading_attempts
+         WHERE student_id = $1
+         RETURNING attempt_id`,
+        [studentId]
+      );
+
+      // Delete assessment history assigned by this teacher
+      const assessmentResult = await client.query(
+        `DELETE FROM public.student_assessments sa
+         USING public.assessments a
+         WHERE sa.assessment_id = a.assessment_id
+           AND sa.student_id = $1
+           AND a.teacher_id = $2
+         RETURNING sa.assignment_id`,
+        [studentId, teacherId]
+      );
+
+      await client.query("COMMIT");
+
+      res.json({
+        success: true,
+        message: "All reading, quiz, and assessment history deleted successfully.",
+        deletedReadingCount: readingResult.rowCount,
+        deletedQuizCount: quizResult.rowCount,
+        deletedAssessmentCount: assessmentResult.rowCount,
+        deletedCount:
+          readingResult.rowCount +
+          quizResult.rowCount +
+          assessmentResult.rowCount,
+      });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      console.error("Delete all student history error:", error);
+
+      res.status(500).json({
+        message: "Failed to delete student history.",
+      });
+    } finally {
+      client.release();
+    }
   }
-
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const quizResult = await client.query(
-      `DELETE FROM public.reading_quiz_attempts
-       WHERE student_id = $1
-       RETURNING attempt_id`,
-      [studentId]
-    );
-
-    const readingResult = await client.query(
-      `DELETE FROM public.reading_attempts
-       WHERE student_id = $1
-       RETURNING attempt_id`,
-      [studentId]
-    );
-
-    await client.query("COMMIT");
-
-    res.json({
-      success: true,
-      message: "All reading and quiz history deleted successfully.",
-      deletedReadingCount: readingResult.rowCount,
-      deletedQuizCount: quizResult.rowCount,
-      deletedCount: readingResult.rowCount + quizResult.rowCount,
-    });
-  } catch (error) {
-    await client.query("ROLLBACK");
-    console.error("Delete all reading history error:", error);
-
-    res.status(500).json({
-      message: "Failed to delete reading history.",
-    });
-  } finally {
-    client.release();
-  }
-});
+);
 
 // REMOVE A STUDENT FROM A TEACHER
 app.delete(

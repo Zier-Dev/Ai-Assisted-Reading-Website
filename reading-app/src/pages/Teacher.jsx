@@ -694,48 +694,51 @@ const handleSaveGrade = async (assignmentId) => {
   }
 };
 
-  const handleDeleteAllHistory = async (studentId) => {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete all reading history of this student? This action cannot be undone."
+ const handleDeleteAllHistory = async (studentId) => {
+  const confirmed = window.confirm(
+    "Are you sure you want to delete ALL history of this student, including reading practice, quiz attempts, and assessment history? This action cannot be undone."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const response = await apiFetch(
+      `${API_URL}/api/teachers/${teacherId}/students/${studentId}/history`,
+      {
+        method: "DELETE",
+      }
     );
 
-    if (!confirmed) return;
+    const data = await response.json();
 
-    try {
-      const response = await apiFetch(
-        `${API_URL}/api/students/${studentId}/reading-attempts`,
-        {
-          method: "DELETE",
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to delete reading history.");
-      }
-
-      // Clear the history in the student list.
-     setStudents((currentStudents) =>
-  currentStudents.map((student) =>
-    student.id === studentId
-      ? { ...student, history: [], practiceCount: 0 }
-      : student
-  )
-);
-
-setSelectedStudent((currentStudent) =>
-  currentStudent && currentStudent.id === studentId
-    ? { ...currentStudent, history: [], practiceCount: 0 }
-    : currentStudent
-);
-
-      alert("All reading history deleted successfully.");
-    } catch (error) {
-      console.error("Delete history error:", error);
-      alert(error.message || "Failed to delete reading history.");
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to delete student history.");
     }
-  };
+
+    // Clear reading history in the student list
+    setStudents((currentStudents) =>
+      currentStudents.map((student) =>
+        student.id === studentId
+          ? { ...student, history: [], practiceCount: 0 }
+          : student
+      )
+    );
+
+    setSelectedStudent((currentStudent) =>
+      currentStudent && currentStudent.id === studentId
+        ? { ...currentStudent, history: [], practiceCount: 0 }
+        : currentStudent
+    );
+
+    // Clear assessment history currently displayed
+    setAssessmentHistory([]);
+
+    alert("All reading, quiz, and assessment history deleted successfully.");
+  } catch (error) {
+    console.error("Delete all history error:", error);
+    alert(error.message || "Failed to delete student history.");
+  }
+};
 
   return (
     <div className="teacher-page">
@@ -944,9 +947,10 @@ setSelectedStudent((currentStudent) =>
                 className="teacher-clear-history-button"
                 onClick={() => handleDeleteAllHistory(selectedStudent.id)}
                  disabled={
-                        selectedStudent.history.length === 0 &&
-                        selectedStudent.practiceCount === 0
-                          }
+                      selectedStudent.history.length === 0 &&
+                      selectedStudent.practiceCount === 0 &&
+                      assessmentHistory.length === 0
+                    }
               >
                 Delete All History
               </button>
@@ -1289,20 +1293,6 @@ setSelectedStudent((currentStudent) =>
                   {sectionSaving ? "Saving..." : "Save Section"}
                 </button>
 
-                 <button
-                    type="button"
-                    className="teacher-section-cancel"
-                    onClick={() => {
-                      if (section.trim()) {
-                        setSectionInput(section);
-                        setSectionError("");
-                        setSectionModalOpen(false);
-                      }
-                    }}
-                    disabled={sectionSaving || !section.trim()}
-                  >
-                    Close
-                  </button>
               </div>
             </form>
           </div>
