@@ -38,27 +38,30 @@ app.use((req, res, next) => {
 const allowedOrigins = [
   "https://mmnhs-reading.web.app",
   "https://mmnhs-reading.firebaseapp.com",
-  "http://127.0.0.1:5000",   // Firebase emulator
-  "http://localhost:5000",   // Firebase emulator (other spelling)
-  "http://localhost:5173",   // npm run dev
+  "http://127.0.0.1:5000",
+  "http://localhost:5000",
+  "http://localhost:5173",
   "http://127.0.0.1:5173",
 ];
 
+const corsOptions = {
+  origin: function (origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      console.error("Blocked by CORS:", origin);
+      callback(null, false);
+    }
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
 
+app.use(cors(corsOptions));
+app.get("/health", (req, res) => res.send("ok"));
 
-app.use(
-  cors({
-    origin: function (origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error("Not allowed by CORS: " + origin));
-      }
-    },
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  })
-);
+// Explicitly handle preflight requests
+app.options(/.*/, cors(corsOptions));
 
 app.use(express.json());
 
@@ -1206,15 +1209,15 @@ Return ONLY the reading passage.
         "SELECT COUNT(*)::int AS total FROM public.reading_passages"
       );
 
-      if (countResult.rows[0].total >= 100) {
-        // Remove all passages beyond the newest 100.
+      if (countResult.rows[0].total >= 300) {
+        // Remove all passages beyond the newest 300.
         await client.query(
           `DELETE FROM public.reading_passages
           WHERE passage_id IN (
             SELECT passage_id
             FROM public.reading_passages
             ORDER BY created_at DESC, passage_id DESC
-            OFFSET 100
+            OFFSET 300
           )`
         );
       }

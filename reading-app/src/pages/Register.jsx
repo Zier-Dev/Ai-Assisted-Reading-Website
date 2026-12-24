@@ -1,6 +1,7 @@
 import { useState } from "react";
 import "../style/Register.css";
 import schoolLogo from "../assets/School_Logo_cropped.png";
+import { wakeServer } from "../wakeServer";
 
 function Register({ onGoToLogin }) {
   const API_URL = (
@@ -27,6 +28,7 @@ function Register({ onGoToLogin }) {
     setLoading(true);
 
     try {
+      await wakeServer()
       const response = await fetch(`${API_URL}/api/register`, {
         method: "POST",
         headers: {
@@ -47,9 +49,13 @@ function Register({ onGoToLogin }) {
       } else {
         setError(data.error || data.message || "Registration failed.");
       }
-    } catch (err) {
+        } catch (err) {
       console.error("Registration error:", err);
-      setError("Cannot connect to server.");
+      setError(
+        err instanceof TypeError || err instanceof SyntaxError
+          ? "Cannot connect to server."
+          : err.message
+      );
     } finally {
       setLoading(false);
     }

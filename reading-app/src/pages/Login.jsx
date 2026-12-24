@@ -1,6 +1,7 @@
 import { useState } from "react";
 import "../style/Login.css";
 import schoolLogo from "../assets/School_Logo_cropped.png";
+import { wakeServer } from "../wakeServer";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -31,6 +32,7 @@ if (!browserId) {
     setLoading(true);
 
     try {
+      await wakeServer();
       const response = await fetch(`${API_URL}/api/login`, {
         method: "POST",
         headers: {

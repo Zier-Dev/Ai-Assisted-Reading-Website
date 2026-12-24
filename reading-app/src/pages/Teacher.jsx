@@ -91,6 +91,75 @@ function Teacher({ user, token, onLogout }) {
   const historyRef = useRef(null);
   const [scrollTick, setScrollTick] = useState(0);
 
+    // Latest assessment finish time for each student
+  const [assessmentDoneAt, setAssessmentDoneAt] = useState({});
+
+  const seenKey = `seenDots-${teacherId}`;
+  const [seen, setSeen] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(seenKey)) || {};
+    } catch {
+      return {};
+    }
+  });
+
+  const markSeen = (entries) => {
+    setSeen((current) => {
+      const next = { ...current, ...entries };
+      localStorage.setItem(seenKey, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const [, setClock] = useState(0);
+  const studentIds = students.map((student) => student.id).join(",");
+
+  const getLatestFinish = (items) =>
+    items
+      .filter((item) => item.status === "Completed" && item.completed_at)
+      .map((item) => item.completed_at)
+      .sort((a, b) => parseDate(b) - parseDate(a))[0] || null;
+
+  // Re-check every minute so the dots disappear after midnight
+  useEffect(() => {
+    const timer = setInterval(() => setClock((n) => n + 1), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Check each student's finished assessments
+  useEffect(() => {
+    if (!teacherId || !studentIds) return;
+    let cancelled = false;
+
+    async function checkAssessments() {
+      await Promise.allSettled(
+        studentIds.split(",").map(async (id) => {
+          const response = await apiFetch(
+            `${API_URL}/api/teachers/${teacherId}/students/${id}/assessment-history`
+          );
+          if (!response.ok) return;
+
+          const data = await response.json();
+
+          if (!cancelled && Array.isArray(data)) {
+            setAssessmentDoneAt((current) => ({
+              ...current,
+              [id]: getLatestFinish(data),
+            }));
+          }
+        })
+      );
+    }
+
+    checkAssessments();
+    const timer = setInterval(checkAssessments, 5 * 60000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [API_URL, teacherId, studentIds]);
+
   // Fetch the teacher's section.
   useEffect(() => {
     if (!teacherId || user?.role !== "Teacher") {
@@ -443,7 +512,13 @@ useEffect(() => {
   }
 }, [scrollTick]);
 
+const isNew = (time, key) => isToday(time) && seen[key] !== time;
+
 const openStudentHistory = (student) => {
+  markSeen({
+    [`practice-${student.id}`]: student.history[0]?.created_at,
+    [`done-${student.id}`]: assessmentDoneAt[student.id],
+  });
   setSelectedStudent(student);
   setScrollTick((tick) => tick + 1);
 };
@@ -749,6 +824,7 @@ const handleSaveGrade = async (assignmentId) => {
 
     // Clear assessment history currently displayed
     setAssessmentHistory([]);
+    setAssessmentDoneAt((current) => ({ ...current, [studentId]: null }));
 
     alert("All reading, quiz, and assessment history deleted successfully.");
   } catch (error) {
@@ -909,12 +985,16 @@ const handleSaveGrade = async (assignmentId) => {
                       <td>{student.practiceCount}</td>
 
                       <td>
-                        <button
-                          className="teacher-view-button"
-                          onClick={() => openStudentHistory(student)}
-                        >
-                        <Eye size={15}></Eye>  View History
-                        </button>
+    <button
+  className="teacher-view-button has-dot"
+  onClick={() => openStudentHistory(student)}
+>
+  <Eye size={15}></Eye> View History
+  {(isNew(student.history[0]?.created_at, `practice-${student.id}`) ||
+    isNew(assessmentDoneAt[student.id], `done-${student.id}`)) && (
+    <span className="notif-dot" title="New activity today" />
+  )}
+</button>
                       </td>
 
                       <td>
@@ -953,12 +1033,20 @@ const handleSaveGrade = async (assignmentId) => {
                 </p>
               </div>
 
-              <button
-                className="teacher-view-button"
-                onClick={openAssessmentHistory}
-              >
-               <Eye></Eye> View Assessment History
-              </button>
+           <button
+              className="teacher-view-button has-dot"
+              onClick={() => {
+                markSeen({
+                  [`review-${selectedStudent.id}`]: assessmentDoneAt[selectedStudent.id],
+                });
+                openAssessmentHistory();
+              }}
+            >
+              <Eye></Eye> View Assessment History
+              {isNew(assessmentDoneAt[selectedStudent.id], `review-${selectedStudent.id}`) && (
+                <span className="notif-dot" title="Assessment finished today" />
+              )}
+            </button>
 
               <button
                 className="teacher-clear-history-button"

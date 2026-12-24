@@ -1106,3 +1106,22 @@
 .teacher-history {
   scroll-margin-top: 110px;
 }
+
+.has-dot {
+  position: relative;
+}
+
+.notif-dot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff8c00;
+  border: 2px solid #ffffff;
+}
+
+.teacher-view-button.has-dot {
+  overflow: visible !important;
+}
