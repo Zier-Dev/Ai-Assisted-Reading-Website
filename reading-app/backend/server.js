@@ -2397,6 +2397,11 @@ app.post("/api/student-assessments/:assignmentId/finish", async (req, res) => {
   }
 });
 
+// React SPA fallback
+app.get("/{*splat}", (req, res) => {
+  res.sendFile(path.join(__dirname, "../frontend/dist/index.html"));
+});
+
 // =====================================================
 // START SERVER
 // =====================================================

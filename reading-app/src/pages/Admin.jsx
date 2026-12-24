@@ -647,27 +647,55 @@ const handleRemoveStudentsWithoutSection = async () => {
             />
           </label>
 
-          <label>
-            New Password
-            <div className="password-row">
-              <input
-                type={showEditPassword ? "text" : "password"}
-                placeholder="Leave blank to keep the current password"
-                autoComplete="new-password"
-                value={editPassword}
-                onChange={(event) => setEditPassword(event.target.value)}
-                disabled={editSaving}
-              />
+         <label>
+  New Password
 
-              <button
-                type="button"
-                className="show-password-btn"
-                onClick={() => setShowEditPassword((current) => !current)}
-              >
-                {showEditPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-          </label>
+  <div className="password-wrapper">
+    <input
+      type={showEditPassword ? "text" : "password"}
+      placeholder="Leave blank to keep the current password"
+      autoComplete="new-password"
+      value={editPassword}
+      onChange={(event) => setEditPassword(event.target.value)}
+      disabled={editSaving}
+    />
+
+    <span
+      className="password-toggle"
+      onClick={() => setShowEditPassword((current) => !current)}
+      title={showEditPassword ? "Hide password" : "Show password"}
+    >
+      {showEditPassword ? (
+        <svg viewBox="0 0 24 24" fill="none">
+          <path
+            d="M3 12S6.5 4.75 12 4.75 21 12 21 12 17.5 19.25 12 19.25 3 12 3 12Z"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle
+            cx="12"
+            cy="12"
+            r="3"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" fill="none">
+          <path
+            d="M3 3L21 21M10.58 10.58A2 2 0 0013.42 13.42M9.88 5.08A10.7 10.7 0 0112 4.75C17.5 4.75 21 12 21 12a13.2 13.2 0 01-3.2 4.4M6.1 6.1C3.9 7.7 3 12 3 12s3.5 7.25 9 7.25a10.5 10.5 0 004.1-.85"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </span>
+  </div>
+</label>
 
           {editError && <div className="error-message">{editError}</div>}
 

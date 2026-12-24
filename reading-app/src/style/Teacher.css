@@ -1,7 +1,6 @@
 
 * {
   box-sizing: border-box;
-  overflow-x: clip !important;  
 }
 
 .teacher-page {
@@ -220,7 +219,10 @@
 
 .teacher-table-wrapper {
   width: 100%;
-  overflow-x: auto;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
   border-radius: 8px;
 }
 
@@ -321,12 +323,20 @@
   font-weight: 600;
   white-space: nowrap;
   transition: background 0.2s, transform 0.2s;
-
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .teacher-remove-button:hover {
   background: #c92332;
   transform: translateY(-1px);
+}
+
+.teacher-remove-button svg {
+  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 
@@ -355,7 +365,7 @@
   font-size: 14px !important;
 }
 
-.teacher-clear-history-button{
+.teacher-clear-history-button {
   background: #e63946;
   color: #ffffff;
   border: none;
@@ -367,11 +377,20 @@
   white-space: nowrap;
   transition: background 0.2s, transform 0.2s;
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .teacher-clear-history-button:hover {
   background: #c92332;
   transform: translateY(-1px);
+}
+
+.teacher-clear-history-button svg {
+  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 /* ================================

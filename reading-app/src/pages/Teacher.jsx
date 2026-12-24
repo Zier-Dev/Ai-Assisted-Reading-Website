@@ -957,7 +957,7 @@ const handleSaveGrade = async (assignmentId) => {
                 className="teacher-view-button"
                 onClick={openAssessmentHistory}
               >
-                View Assessment History
+               <Eye></Eye> View Assessment History
               </button>
 
               <button
@@ -969,7 +969,7 @@ const handleSaveGrade = async (assignmentId) => {
                       assessmentHistory.length === 0
                     }
               >
-                Delete All History
+               <Trash2 size={15}></Trash2> Delete All History
               </button>
 
               <button
@@ -1272,25 +1272,25 @@ const handleSaveGrade = async (assignmentId) => {
               <label htmlFor="teacher-section-input">Section Name</label>
 
             <input
-                id="teacher-section-input"
-                type="text"
-                placeholder="Example: 9-Magsaysay"
-                value={sectionInput}
-                onChange={(event) => {
-                  const value = event.target.value;
+              id="teacher-section-input"
+              type="text"
+              placeholder="Example: 9-Magsaysay"
+              value={sectionInput}
+              onChange={(event) => {
+                const value = event.target.value;
 
-                  // Only allow grade levels 7-12, followed by a hyphen and section name.
-                  if (/^(7|8|9|10|11|12)-[A-Za-z][A-Za-z0-9 ]*$/.test(value) || 
-                      /^(7|8|9|10|11|12)-?$/.test(value) ||
-                      value === "") {
-                    setSectionInput(value);
-                  }
-                }}
-                maxLength={100}
-                pattern="^(7|8|9|10|11|12)-[A-Za-z][A-Za-z0-9 ]*$"
-                required
-                autoFocus
-              />
+                // Allow any number, followed by a hyphen and section name.
+                if (/^\d+-[A-Za-z][A-Za-z0-9 ]*$/.test(value) ||
+                    /^\d+-?$/.test(value) ||
+                    value === "") {
+                  setSectionInput(value);
+                }
+              }}
+              maxLength={100}
+              pattern="^\d+-[A-Za-z][A-Za-z0-9 ]*$"
+              required
+              autoFocus
+            />
 
               {sectionError && (
                 <p className="teacher-section-error">{sectionError}</p>
