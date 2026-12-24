@@ -1141,3 +1141,19 @@
   color: white;
   box-shadow: 0 0 0 3px #0b57d0;
 }
+
+.activity-modal button.has-dot {
+  position: relative;
+  overflow: visible !important;
+}
+
+.activity-modal .notif-dot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff8c00;
+  border: 2px solid #ffffff;
+}

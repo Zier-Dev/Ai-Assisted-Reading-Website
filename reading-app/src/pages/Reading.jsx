@@ -316,6 +316,37 @@ const parseSection = (section) => {
 
   const userId = user?.user_id ?? user?.id;
 
+    const [hasAssessment, setHasAssessment] = useState(false);
+
+  // Check for an assigned assessment while the activity popup is open
+  useEffect(() => {
+    if (!showActivityModal || !userId || user?.role !== "Student") return;
+
+    let cancelled = false;
+
+    async function checkAssessment() {
+      try {
+        const response = await apiFetch(
+          `${API_URL}/api/students/${userId}/assessment`
+        );
+        if (!response.ok) return;
+
+        const data = await response.json();
+        if (!cancelled) setHasAssessment(Boolean(data.assessment));
+      } catch (err) {
+        console.error("Assessment check error:", err);
+      }
+    }
+
+    checkAssessment();
+    const timer = setInterval(checkAssessment, 30000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [API_URL, userId, user?.role, showActivityModal]);
+
   // Check if the student already has an assigned teacher
   useEffect(() => {
     if (!userId || user?.role !== "Student") return;
@@ -1150,6 +1181,7 @@ const handleCancelReading = () => {
 
       setAssessmentMode(false);
       setAssignedAssessment(null);
+      setHasAssessment(false);
       setParagraph("");
       setShowActivityModal(true);
       setActivityError("");
@@ -1584,12 +1616,16 @@ const chosenTeacher = teachers.find(
             </button>
 
             <button
-              type="button"
-              onClick={handleStartAssessment}
-              disabled={loading}
-            >
-              {loading ? "Loading..." : "Assessment"}
-            </button>
+  type="button"
+  className="has-dot"
+  onClick={handleStartAssessment}
+  disabled={loading}
+>
+  {loading ? "Loading..." : "Assessment"}
+  {hasAssessment && (
+    <span className="notif-dot" title="You have an assigned assessment" />
+  )}
+</button>
           </div>
         </div>
       )}
