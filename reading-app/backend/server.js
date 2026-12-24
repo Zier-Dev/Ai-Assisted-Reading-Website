@@ -564,6 +564,126 @@ if (header.startsWith("Bearer ")) {
 // REQUIRE LOGIN FOR ALL API ROUTES BELOW THIS POINT
 app.use("/api", requireAuth);
 
+// =====================================================
+// WORD HELP: Filipino translation + very simple meaning
+// =====================================================
+
+// Language of the one-line meaning: "Filipino" or "English"
+const WORD_HELP_LANGUAGE = "Filipino";
+
+const wordHelpLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 40,
+  keyGenerator: (req) => String(req.user?.user_id || "anonymous"),
+  message: { error: "Too many word lookups. Please wait a moment." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+app.post("/api/word-help", wordHelpLimiter, async (req, res) => {
+  const passageId = Number(req.body.passage_id);
+
+  const word =
+    typeof req.body.word === "string"
+      ? req.body.word.replace(/[^\w'-]/g, "").toLowerCase()
+      : "";
+
+  if (!isValidId(passageId) || !word || word.length > 40) {
+    return res.status(400).json({ error: "Invalid word or passage." });
+  }
+
+  try {
+    // Saved result? Everyone after the first student gets this instantly.
+    const saved = await pool.query(
+      `SELECT filipino, meaning
+       FROM public.word_help
+       WHERE passage_id = $1 AND word = $2 AND language = $3`,
+      [passageId, word, WORD_HELP_LANGUAGE]
+    );
+
+    if (saved.rowCount > 0) {
+      return res.json(saved.rows[0]);
+    }
+
+    // The word must really appear in this passage. This also gives us the
+    // sentence it is used in, so the meaning fits the context.
+    const passage = await pool.query(
+      "SELECT paragraph FROM public.reading_passages WHERE passage_id = $1",
+      [passageId]
+    );
+
+    if (passage.rowCount === 0) {
+      return res.status(404).json({ error: "Passage not found." });
+    }
+
+    const paragraph = passage.rows[0].paragraph;
+    const pattern = new RegExp(
+      `(^|[^\\w'-])${escapeRegex(word)}($|[^\\w'-])`,
+      "i"
+    );
+
+    const sentences = paragraph.match(/[^.!?]+[.!?]*\s*/g) || [paragraph];
+    const sentence = sentences.find((item) => pattern.test(item));
+
+    if (!sentence) {
+      return res.status(400).json({ error: "That word is not in this passage." });
+    }
+
+    const prompt = `
+You are helping Filipino students who find reading English very hard.
+
+Word: "${word}"
+Sentence where it appears: "${sentence.trim()}"
+
+Give:
+1. "filipino": the Filipino (Tagalog) word that means the same as this word
+   in this sentence. Use the everyday word Filipino kids really say. If
+   people normally just use the English word, write that word.
+2. "meaning": ONE very short, very simple sentence (12 words or fewer) that
+   explains what the word means here. Write it in ${WORD_HELP_LANGUAGE}.
+   Use only words a Grade 2 student knows.
+
+Rules:
+- If the word is a name of a person or place, set "filipino" to the same name
+  and make "meaning" say so (for example: "Pangalan ng tao.").
+- Return valid JSON only. No Markdown. No extra text.
+
+{"filipino": "...", "meaning": "..."}
+`;
+
+    const aiResponse = await groq.chat.completions.create({
+      model: "openai/gpt-oss-120b",
+      messages: [{ role: "user", content: prompt }],
+      reasoning_effort: "low",
+      max_completion_tokens: 500,
+      temperature: 0.2,
+    });
+
+    const parsed = parseAIJson(aiResponse.choices?.[0]?.message?.content || "");
+
+    const filipino = String(parsed.filipino || "").trim();
+    const meaning = String(parsed.meaning || "").trim();
+
+    if (!filipino || !meaning || filipino.length > 60 || meaning.length > 200) {
+      throw new Error("The AI returned an unusable answer.");
+    }
+
+    await pool.query(
+      `INSERT INTO public.word_help (passage_id, word, language, filipino, meaning)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT DO NOTHING`,
+      [passageId, word, WORD_HELP_LANGUAGE, filipino, meaning]
+    );
+
+    res.json({ filipino, meaning });
+  } catch (error) {
+    console.error("Word help error:", error);
+    res.status(500).json({ error: "Could not get the meaning right now." });
+  }
+});
+
 
 
 

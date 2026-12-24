@@ -306,6 +306,36 @@
   margin: 0;
 }
 
+.word-popup {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.word-popup-help {
+  margin: 8px 0 12px;
+  padding-top: 8px;
+  border-top: 1px solid #e3e8f2;
+}
+
+.word-popup-translation {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+  color: #222;
+}
+
+.word-popup-translation span {
+  margin-right: 6px;
+  font-size: 0.85rem;
+  color: #6b7f9d;
+}
+
+.word-popup-meaning {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: #333;
+}
+
 /* =================================
    CLICKABLE WORDS
 ================================= */

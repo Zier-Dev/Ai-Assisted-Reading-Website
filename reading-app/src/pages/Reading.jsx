@@ -31,12 +31,13 @@ import {
 // Set to true to show the stressed syllable in CAPITALS (like GAR-den)
 const SHOW_STRESS = false;
 
-// Very simple respelling. Change any sound in this table.
+// Sounds written the way a Filipino reader reads the letters.
+// Change any sound in this table.
 const SOUND = {
   // vowels
-  AE: "a", AH: "ah", AO: "o", AW: "aw", AY: "ay",
-  EH: "e", ER: "er", EY: "ey", IH: "i", IY: "ee",
-  OW: "oh", OY: "oy", UH: "u", UW: "oo",
+  AA: "o", AE: "a", AH: "ah", AO: "o", AW: "aw", AY: "ay",
+  EH: "e", ER: "er", EY: "ey", IH: "i", IY: "ee", OW: "oh",
+  OY: "oy", UH: "u", UW: "oo",
   // consonants
   B: "b", CH: "ch", D: "d", DH: "d", F: "f", G: "g", HH: "h",
   JH: "j", K: "k", L: "l", M: "m", N: "n", NG: "ng", P: "p",
@@ -44,11 +45,25 @@ const SOUND = {
   Y: "y", Z: "z", ZH: "zh",
 };
 
+const VOICELESS = ["P", "T", "K", "F", "TH"];
+const SIBILANT = ["S", "Z", "SH", "ZH", "CH", "JH"];
+
 const baseOf = (phone) => (phone ? phone.replace(/\d/, "") : "");
 const isVowelPhone = (phone) => /\d$/.test(phone || "");
 
-function arpabetToRespelling(arpabet) {
-  const phones = arpabet.toUpperCase().split(" ");
+function arpabetToRespelling(arpabet, word = "") {
+  let phones = arpabet.toUpperCase().split(" ");
+
+  // Words ending in "day" (Friday, Monday...): say "dey", not "dee"
+  if (/day$/i.test(word) && phones.length >= 2) {
+    const last = phones[phones.length - 1];
+    const before = phones[phones.length - 2];
+
+    if (before === "D" && /^(IY|EY)\d$/.test(last)) {
+      phones = [...phones.slice(0, -1), "EY0"];
+    }
+  }
+
   const units = []; // each: { text, vowel, stressed }
 
   // Step 1: turn each sound into simple letters
@@ -65,7 +80,7 @@ function arpabetToRespelling(arpabet) {
       continue;
     }
 
-    // "-neous", "-ious" sound (ee + uh): simultaneously -> nyus
+    // "-neous", "-ious" sound: simultaneously -> nyus
     if (phone === "IY0" && phones[i + 1] === "AH0") {
       const endsWord = i + 1 === phones.length - 1;
       units.push({ text: endsWord ? "ya" : "yu", vowel: true, stressed: false });
@@ -75,18 +90,17 @@ function arpabetToRespelling(arpabet) {
 
     let text;
 
-if (base === "AH") {
-  const weak = phone.endsWith("0");
-  // weak "uh": a at the start or end (about, sofa), e in the middle (fosel)
-  text = weak ? (i === 0 || isLast ? "a" : "e") : "ah";
-} else if (base === "AA") {
-  text = next === "R" ? "a" : isLast ? "ah" : "o"; // car, spa, hot
-} else if (base === "Z") {
-  // z at the start or before a vowel, otherwise s (strategies -> stratejees)
-  text = i === 0 || isVowelPhone(phones[i + 1]) ? "z" : "s";
-} else {
-  text = SOUND[base] || "";
-}
+    if (base === "AH") {
+      // weak "uh": a at the start or end (about, sofa), e in the middle (fosel)
+      text = phone.endsWith("0") ? (i === 0 || isLast ? "a" : "e") : "ah";
+    } else if (base === "AA") {
+      text = next === "R" ? "a" : isLast ? "ah" : "o"; // car, spa, hot
+    } else if (base === "Z") {
+      // z at the start or before a vowel, otherwise s (strategies -> stratejees)
+      text = i === 0 || isVowelPhone(phones[i + 1]) ? "z" : "s";
+    } else {
+      text = SOUND[base] || "";
+    }
 
     units.push({
       text,
@@ -108,7 +122,14 @@ if (base === "AH") {
     const v = vowelAt[n];
     const gap = vowelAt[n + 1] - v - 1; // sounds between the two vowels
     const rFollows = units[v + 1]?.text === "r";
-    cuts.push(gap <= 1 && !rFollows ? v + 1 : v + 2);
+
+    // consonant + r/l starts the next syllable: ca-li-BRATE
+    const startsWithLiquid =
+      gap === 2 &&
+      ["r", "l"].includes(units[v + 2]?.text) &&
+      !["r", "l", "m", "n", "ng"].includes(units[v + 1]?.text);
+
+    cuts.push((gap <= 1 && !rFollows) || startsWithLiquid ? v + 1 : v + 2);
   }
   cuts.push(units.length);
 
@@ -126,6 +147,91 @@ if (base === "AH") {
   }
 
   return syllables.join("-");
+}
+
+// Find a word in the dictionary. If it isn't there, try it without its
+// ending (-s, -es, -ed, -ing, -ly) so "calibrates" finds "calibrate".
+function findPronunciation(word, dictionary) {
+  const key = word.toLowerCase().replace(/'s$/, "");
+
+  if (!key) return null;
+
+  if (dictionary[key]) {
+    return { arpabet: dictionary[key], base: key, type: "" };
+  }
+
+  const candidates = [];
+  const add = (base, type) => {
+    if (base.length > 1) candidates.push({ base, type });
+  };
+
+  if (key.endsWith("ies")) add(key.slice(0, -3) + "y", "s");
+  if (key.endsWith("es")) add(key.slice(0, -2), "s");
+  if (key.endsWith("s")) add(key.slice(0, -1), "s");
+
+  if (key.endsWith("ied")) add(key.slice(0, -3) + "y", "ed");
+  if (key.endsWith("ed")) {
+    add(key.slice(0, -2), "ed");
+    add(key.slice(0, -1), "ed");
+    if (key[key.length - 3] === key[key.length - 4]) {
+      add(key.slice(0, -3), "ed");
+    }
+  }
+
+  if (key.endsWith("ing")) {
+    add(key.slice(0, -3), "ing");
+    add(key.slice(0, -3) + "e", "ing");
+    if (key[key.length - 4] === key[key.length - 5]) {
+      add(key.slice(0, -4), "ing");
+    }
+  }
+
+  if (key.endsWith("ily")) add(key.slice(0, -3) + "y", "ly");
+  if (key.endsWith("ly")) add(key.slice(0, -2), "ly");
+
+  for (const { base, type } of candidates) {
+    if (dictionary[base]) {
+      return { arpabet: dictionary[base], base, type };
+    }
+  }
+
+  return null;
+}
+
+// Returns the simple respelling of a word, or "" if it can't be found
+function getRespelling(word, dictionary) {
+  if (!dictionary) return "";
+
+  // Hyphenated words: respell each part
+  if (word.includes("-")) {
+    const parts = word
+      .split("-")
+      .filter(Boolean)
+      .map((part) => getRespelling(part, dictionary));
+
+    return parts.length > 0 && parts.every(Boolean) ? parts.join("-") : "";
+  }
+
+  const found = findPronunciation(word, dictionary);
+
+  if (!found) return "";
+
+  const spelled = arpabetToRespelling(found.arpabet, found.base);
+  const lastSound = baseOf(found.arpabet.split(" ").pop());
+
+  if (found.type === "s") {
+    return spelled + (SIBILANT.includes(lastSound) ? "-es" : "s");
+  }
+
+  if (found.type === "ed") {
+    if (lastSound === "T" || lastSound === "D") return spelled + "-ed";
+    return spelled + (VOICELESS.includes(lastSound) ? "t" : "d");
+  }
+
+  if (found.type === "ing") return spelled + "-ing";
+  if (found.type === "ly") return spelled + "-lee";
+
+  return spelled;
 }
 
 // Guess which word is being spoken from how far into the sentence the audio is.
@@ -300,6 +406,7 @@ const parseSection = (section) => {
 }, []);
 
   const dictRef = useRef(null);
+  const helpCache = useRef(new Map());
 
   useEffect(() => {
   import("cmu-pronouncing-dictionary").then((m) => {
@@ -614,6 +721,47 @@ const speakAll = async () => {
   }
 };
 
+// Ask the server for the Filipino word and the simple meaning
+const loadWordHelp = async (word) => {
+  if (!passageId) return;
+
+  const key = `${passageId}|${word.toLowerCase()}`;
+
+  const apply = (help) =>
+    setWordInfo((current) =>
+      current && current.word === word ? { ...current, help } : current
+    );
+
+  const cached = helpCache.current.get(key);
+
+  if (cached) {
+    apply(cached);
+    return;
+  }
+
+  try {
+    const response = await apiFetch(`${API_URL}/api/word-help`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ word, passage_id: passageId }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Could not get the meaning.");
+    }
+
+    const help = { filipino: data.filipino, meaning: data.meaning };
+
+    helpCache.current.set(key, help);
+    apply(help);
+  } catch (err) {
+    console.error("Word help error:", err);
+    apply("error");
+  }
+};
+
   
 
 const handleWordClick = (word, index) => {
@@ -624,15 +772,16 @@ const handleWordClick = (word, index) => {
   stopSpeech();
   setActiveWord(index);
 
-  const key = clean.toLowerCase().replace(/'s$/, "");
-  const arpabet = dictRef.current?.[key];
+  const phonetic = getRespelling(clean, dictRef.current);
 
   setWordInfo({
     word: clean,
-    phonetic: arpabet ? arpabetToRespelling(arpabet) : "",
-    notFound: !arpabet,
+    phonetic,
+    notFound: !phonetic,
+    help: "loading",
   });
 
+  loadWordHelp(clean);
   speakWord(clean, () => setActiveWord(null));
 };
 
@@ -1345,9 +1494,28 @@ const chosenTeacher = teachers.find(
       <p className="word-popup-phonetic">{wordInfo.phonetic}</p>
     )}
 
-    {wordInfo.notFound && (
-      <p className="word-popup-muted">No phonetic spelling for this word.</p>
-    )}
+   {wordInfo.notFound && (
+  <p className="word-popup-muted">Press "Hear it again" to listen.</p>
+)}
+
+{wordInfo.help === "error" && (
+  <p className="word-popup-muted">
+    Hindi makuha ang kahulugan ngayon. Subukan ulit mamaya.
+  </p>
+)}
+
+{wordInfo.help === "loading" && (
+  <p className="word-popup-muted">Hinahanap ang kahulugan...</p>
+)}
+
+{wordInfo.help && typeof wordInfo.help === "object" && (
+  <div className="word-popup-help">
+    <p className="word-popup-translation">
+      <span>Sa Filipino:</span> <strong>{wordInfo.help.filipino}</strong>
+    </p>
+    <p className="word-popup-meaning">{wordInfo.help.meaning}</p>
+  </div>
+)}
 
     <button
       type="button"
